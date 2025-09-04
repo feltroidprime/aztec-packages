@@ -6,6 +6,7 @@
 #include "barretenberg/vm2/simulation/testing/mock_field_gt.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_memory.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_poseidon2.hpp"
+#include "barretenberg/vm2/simulation/testing/mock_retrieved_bytecodes_tree_check.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_written_public_data_slots_tree_check.hpp"
 #include "barretenberg/vm2/testing/fixtures.hpp"
 
@@ -31,10 +32,12 @@ class TxExecutionTest : public ::testing::Test {
     NiceMock<MockFieldGreaterThan> field_gt;
     NiceMock<MockPoseidon2> poseidon2;
     NiceMock<MockWrittenPublicDataSlotsTreeCheck> written_public_data_slots_tree_check;
+    NiceMock<MockRetrievedBytecodesTreeCheck> retrieved_bytecodes_tree_check;
     TxExecution tx_execution = TxExecution(execution,
                                            context_provider,
                                            merkle_db,
                                            written_public_data_slots_tree_check,
+                                           retrieved_bytecodes_tree_check,
                                            field_gt,
                                            poseidon2,
                                            tx_event_emitter);
@@ -73,27 +76,35 @@ TEST_F(TxExecutionTest, simulateTx)
         .publicDataTree = { .tree = dummy_snapshot, .counter = 0 },
     };
     ON_CALL(merkle_db, get_tree_state()).WillByDefault([&]() { return tree_state; });
-    SideEffectStates side_effect_states = SideEffectStates{ .numUnencryptedLogs = 0, .numL2ToL1Messages = 0 };
     ON_CALL(merkle_db, siloed_nullifier_write(_)).WillByDefault(Return(true));
     // Number of Enqueued Calls in the transaction : 1 setup, 1 app logic, and 1 teardown
 
     auto setup_context = std::make_unique<NiceMock<MockContext>>();
     ON_CALL(*setup_context, halted()).WillByDefault(Return(true)); // dont do any actual
-    EXPECT_CALL(*setup_context, get_side_effect_states()).WillOnce(ReturnRef(side_effect_states));
 
     auto app_logic_context = std::make_unique<NiceMock<MockContext>>();
     ON_CALL(*app_logic_context, halted()).WillByDefault(Return(true));
-    EXPECT_CALL(*app_logic_context, get_side_effect_states()).WillOnce(ReturnRef(side_effect_states));
 
     auto teardown_context = std::make_unique<NiceMock<MockContext>>();
     ON_CALL(*teardown_context, halted()).WillByDefault(Return(true));
-    EXPECT_CALL(*teardown_context, get_side_effect_states()).WillOnce(ReturnRef(side_effect_states));
+
+    // Configure mock execution to return successful results
+    ExecutionResult successful_result = {
+        .rd_offset = 0,
+        .rd_size = 0,
+        .gas_used = Gas{ 100, 100 },
+        .side_effect_states = SideEffectStates{},
+        .success = true // This is the key - mark execution as successful
+    };
+    ON_CALL(execution, execute(_)).WillByDefault(Return(successful_result));
 
     EXPECT_CALL(context_provider, make_enqueued_context)
         .WillOnce(Return(std::move(setup_context)))
         .WillOnce(Return(std::move(app_logic_context)))
         .WillOnce(Return(std::move(teardown_context)));
     EXPECT_CALL(merkle_db, create_checkpoint()).Times(1);
+
+    EXPECT_CALL(merkle_db, pad_trees()).Times(1);
 
     tx_execution.simulate(tx);
 
@@ -183,7 +194,7 @@ TEST_F(TxExecutionTest, NoteHashLimitReached)
         return true;
     });
 
-    EXPECT_CALL(merkle_db, create_checkpoint()).Times(1);
+    EXPECT_CALL(merkle_db, create_checkpoint()).Times(2); // once at start, once after app-logic revert
 
     tx_execution.simulate(tx);
 
@@ -278,7 +289,7 @@ TEST_F(TxExecutionTest, NullifierLimitReached)
         return true;
     });
 
-    EXPECT_CALL(merkle_db, create_checkpoint()).Times(1);
+    EXPECT_CALL(merkle_db, create_checkpoint()).Times(2); // once at start, once after app-logic revert
 
     tx_execution.simulate(tx);
 
@@ -374,7 +385,7 @@ TEST_F(TxExecutionTest, L2ToL1MessageLimitReached)
         return true;
     });
 
-    EXPECT_CALL(merkle_db, create_checkpoint()).Times(1);
+    EXPECT_CALL(merkle_db, create_checkpoint()).Times(2); // once at start, once after app-logic revert
 
     tx_execution.simulate(tx);
 

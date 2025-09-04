@@ -11,6 +11,8 @@ namespace bb::avm2::simulation {
 
 struct TxStartupEvent {
     TxContextEvent state;
+    Gas gas_limit;
+    Gas teardown_gas_limit;
 };
 
 struct EnqueuedCallEvent {
@@ -21,7 +23,6 @@ struct EnqueuedCallEvent {
     FF calldata_hash;
     Gas start_gas;
     Gas end_gas;
-    Gas gas_limit;
     bool success;
 };
 
@@ -43,8 +44,19 @@ struct CollectGasFeeEvent {
     FF fee;
 };
 
-using TxPhaseEventType =
-    std::variant<EnqueuedCallEvent, PrivateAppendTreeEvent, PrivateEmitL2L1MessageEvent, CollectGasFeeEvent>;
+struct PadTreesEvent {};
+
+struct CleanupEvent {};
+
+struct EmptyPhaseEvent {};
+
+using TxPhaseEventType = std::variant<EnqueuedCallEvent,
+                                      PrivateAppendTreeEvent,
+                                      PrivateEmitL2L1MessageEvent,
+                                      CollectGasFeeEvent,
+                                      PadTreesEvent,
+                                      CleanupEvent,
+                                      EmptyPhaseEvent>;
 
 struct TxPhaseEvent {
     TransactionPhase phase;
