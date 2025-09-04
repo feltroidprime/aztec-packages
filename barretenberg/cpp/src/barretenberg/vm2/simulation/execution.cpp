@@ -17,6 +17,7 @@
 #include "barretenberg/vm2/common/to_radix.hpp"
 #include "barretenberg/vm2/common/uint1.hpp"
 #include "barretenberg/vm2/simulation/addressing.hpp"
+#include "barretenberg/vm2/simulation/bytecode_manager.hpp"
 #include "barretenberg/vm2/simulation/context.hpp"
 #include "barretenberg/vm2/simulation/events/addressing_event.hpp"
 #include "barretenberg/vm2/simulation/events/execution_event.hpp"
@@ -118,6 +119,25 @@ void Execution::div(ContextInterface& context, MemoryAddress a_addr, MemoryAddre
     }
 }
 
+void Execution::fdiv(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress dst_addr)
+{
+    constexpr auto opcode = ExecutionOpCode::FDIV;
+    auto& memory = context.get_memory();
+    MemoryValue a = memory.get(a_addr);
+    MemoryValue b = memory.get(b_addr);
+    set_and_validate_inputs(opcode, { a, b });
+
+    get_gas_tracker().consume_gas();
+
+    try {
+        MemoryValue c = alu.fdiv(a, b);
+        memory.set(dst_addr, c);
+        set_output(opcode, c);
+    } catch (AluException& e) {
+        throw OpcodeExecutionException("Alu fdiv operation failed");
+    }
+}
+
 void Execution::eq(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress dst_addr)
 {
     constexpr auto opcode = ExecutionOpCode::EQ;
@@ -190,6 +210,44 @@ void Execution::op_not(ContextInterface& context, MemoryAddress src_addr, Memory
         set_output(opcode, b);
     } catch (AluException& e) {
         throw OpcodeExecutionException("Alu not operation failed");
+    }
+}
+
+void Execution::shl(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress c_addr)
+{
+    constexpr auto opcode = ExecutionOpCode::SHL;
+    auto& memory = context.get_memory();
+    MemoryValue a = memory.get(a_addr);
+    MemoryValue b = memory.get(b_addr);
+    set_and_validate_inputs(opcode, { a, b });
+
+    get_gas_tracker().consume_gas();
+
+    try {
+        MemoryValue c = alu.shl(a, b);
+        memory.set(c_addr, c);
+        set_output(opcode, c);
+    } catch (const AluException& e) {
+        throw OpcodeExecutionException("SHL Exception: " + std::string(e.what()));
+    }
+}
+
+void Execution::shr(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress c_addr)
+{
+    constexpr auto opcode = ExecutionOpCode::SHR;
+    auto& memory = context.get_memory();
+    MemoryValue a = memory.get(a_addr);
+    MemoryValue b = memory.get(b_addr);
+    set_and_validate_inputs(opcode, { a, b });
+
+    get_gas_tracker().consume_gas();
+
+    try {
+        MemoryValue c = alu.shr(a, b);
+        memory.set(c_addr, c);
+        set_output(opcode, c);
+    } catch (const AluException& e) {
+        throw OpcodeExecutionException("SHR Exception: " + std::string(e.what()));
     }
 }
 
@@ -313,11 +371,51 @@ void Execution::call(ContextInterface& context,
                                                                /*msg_sender=*/context.get_address(),
                                                                /*transaction_fee=*/context.get_transaction_fee(),
                                                                /*parent_context=*/context,
-                                                               /*cd_offset_addr=*/cd_offset,
-                                                               /*cd_size_addr=*/cd_size.as<uint32_t>(),
-                                                               /*is_static=*/false,
+                                                               /*cd_offset_address=*/cd_offset,
+                                                               /*cd_size=*/cd_size.as<uint32_t>(),
+                                                               /*is_static=*/context.get_is_static(),
                                                                /*gas_limit=*/gas_limit,
-                                                               /*side_effect_states=*/context.get_side_effect_states());
+                                                               /*side_effect_states=*/context.get_side_effect_states(),
+                                                               /*phase=*/context.get_phase());
+
+    // We do not recurse. This context will be use on the next cycle of execution.
+    handle_enter_call(context, std::move(nested_context));
+}
+
+void Execution::static_call(ContextInterface& context,
+                            MemoryAddress l2_gas_offset,
+                            MemoryAddress da_gas_offset,
+                            MemoryAddress addr,
+                            MemoryAddress cd_size_offset,
+                            MemoryAddress cd_offset)
+{
+    constexpr auto opcode = ExecutionOpCode::CALL;
+    auto& memory = context.get_memory();
+
+    // NOTE: these reads cannot fail due to addressing guarantees.
+    const auto& allocated_l2_gas_read = memory.get(l2_gas_offset);
+    const auto& allocated_da_gas_read = memory.get(da_gas_offset);
+    const auto& contract_address = memory.get(addr);
+    // Cd offset loads are deferred to calldatacopy
+    const auto& cd_size = memory.get(cd_size_offset);
+
+    set_and_validate_inputs(opcode, { allocated_l2_gas_read, allocated_da_gas_read, contract_address, cd_size });
+
+    get_gas_tracker().consume_gas(); // Base gas.
+    Gas gas_limit = get_gas_tracker().compute_gas_limit_for_call(
+        Gas{ allocated_l2_gas_read.as<uint32_t>(), allocated_da_gas_read.as<uint32_t>() });
+
+    // Tag check contract address + cd_size
+    auto nested_context = context_provider.make_nested_context(contract_address,
+                                                               /*msg_sender=*/context.get_address(),
+                                                               /*transaction_fee=*/context.get_transaction_fee(),
+                                                               /*parent_context=*/context,
+                                                               /*cd_offset_address=*/cd_offset,
+                                                               /*cd_size=*/cd_size.as<uint32_t>(),
+                                                               /*is_static=*/true,
+                                                               /*gas_limit=*/gas_limit,
+                                                               /*side_effect_states=*/context.get_side_effect_states(),
+                                                               /*phase=*/context.get_phase());
 
     // We do not recurse. This context will be use on the next cycle of execution.
     handle_enter_call(context, std::move(nested_context));
@@ -388,6 +486,7 @@ void Execution::ret(ContextInterface& context, MemoryAddress ret_size_offset, Me
     set_execution_result({ .rd_offset = ret_offset,
                            .rd_size = rd_size.as<uint32_t>(),
                            .gas_used = context.get_gas_used(),
+                           .side_effect_states = context.get_side_effect_states(),
                            .success = true });
 
     context.halt();
@@ -405,6 +504,7 @@ void Execution::revert(ContextInterface& context, MemoryAddress rev_size_offset,
     set_execution_result({ .rd_offset = rev_offset,
                            .rd_size = rev_size.as<uint32_t>(),
                            .gas_used = context.get_gas_used(),
+                           .side_effect_states = context.get_side_effect_states(),
                            .success = false });
 
     context.halt();
@@ -678,7 +778,7 @@ void Execution::nullifier_exists(ContextInterface& context,
 
     // Check nullifier existence via MerkleDB
     // (this also tag checks address and nullifier as FFs)
-    auto exists = merkle_db.nullifier_exists(nullifier.as_ff(), address.as_ff());
+    auto exists = merkle_db.nullifier_exists(address.as_ff(), nullifier.as_ff());
 
     // Write result to memory
     // (assigns tag u1 to result)
@@ -765,7 +865,7 @@ void Execution::l1_to_l2_message_exists(ContextInterface& context,
                                         MemoryAddress leaf_index_addr,
                                         MemoryAddress dst_addr)
 {
-    constexpr auto opcode = ExecutionOpCode::NOTEHASHEXISTS;
+    constexpr auto opcode = ExecutionOpCode::L1TOL2MSGEXISTS;
 
     auto& memory = context.get_memory();
     auto msg_hash = memory.get(msg_hash_addr);
@@ -857,7 +957,7 @@ void Execution::to_radix_be(ContextInterface& context,
     // The range check for a valid radix (2 <= radix <= 256) is done in the gadget.
     // However, in order to compute the dynamic gas value we need to constrain the radix
     // to be <= 256 since the `get_p_limbs_per_radix` lookup table is only defined for the range [0, 256].
-    // This does mean that the <= 256 check is duplicated - this can be optimised later.
+    // This does mean that the <= 256 check is duplicated - this can be optimized later.
 
     // The dynamic gas factor is the maximum of the num_limbs requested by the opcode and the number of limbs
     // the gadget that the field modulus, p, decomposes into given a radix (num_p_limbs).
@@ -977,9 +1077,9 @@ ExecutionResult Execution::execute(std::unique_ptr<ContextInterface> enqueued_ca
 
             //// Temporality group 1 starts ////
 
-            // We try to get the bytecode id. This can throw if the contract is not deployed.
-            // Note: bytecode_id is tracked in context events, not in the top-level execution event.
-            // It is already included in the before_context_event (defaulting to 0 on error/not-found).
+            // We try to get the bytecode id. This can throw if the contract is not deployed or if we have retrieved too
+            // many unique class ids. Note: bytecode_id is tracked in context events, not in the top-level execution
+            // event. It is already included in the before_context_event (defaulting to 0 on error/not-found).
             context.get_bytecode_manager().get_bytecode_id();
 
             //// Temporality group 2 starts ////
@@ -1003,9 +1103,9 @@ ExecutionResult Execution::execute(std::unique_ptr<ContextInterface> enqueued_ca
             dispatch_opcode(instruction.get_exec_opcode(), context, resolved_operands);
         }
         // TODO(fcarreiro): handle this in a better way.
-        catch (const BytecodeNotFoundError& e) {
-            vinfo("Bytecode not found: ", e.what());
-            ex_event.error = ExecutionError::BYTECODE_NOT_FOUND;
+        catch (const BytecodeRetrievalError& e) {
+            vinfo("Bytecode retrieval error:: ", e.what());
+            ex_event.error = ExecutionError::BYTECODE_RETRIEVAL;
             handle_exceptional_halt(context);
         } catch (const InstructionFetchingError& e) {
             vinfo("Instruction fetching error: ", e.what());
@@ -1045,8 +1145,6 @@ ExecutionResult Execution::execute(std::unique_ptr<ContextInterface> enqueued_ca
 
         // State after the opcode.
         ex_event.after_context_event = context.serialize_context_event();
-        // TODO(dbanks12): fix phase. Should come from TX execution and be forwarded to nested calls.
-        ex_event.after_context_event.phase = TransactionPhase::APP_LOGIC;
         events.emit(std::move(ex_event));
 
         // If the context has halted, we need to exit the external call.
@@ -1068,8 +1166,12 @@ void Execution::handle_enter_call(ContextInterface& parent_context, std::unique_
           .next_pc = parent_context.get_next_pc(),
           .msg_sender = parent_context.get_msg_sender(),
           .contract_addr = parent_context.get_address(),
-          .bytecode_id = parent_context.get_bytecode_manager().try_get_bytecode_id().value_or(FF(0)),
+          .bytecode_id = parent_context.get_bytecode_manager()
+                             .get_retrieved_bytecode_id()
+                             .value(), // Bytecode should have been retrieved in the parent context if it issued a call.
           .is_static = parent_context.get_is_static(),
+          .parent_cd_addr = parent_context.get_parent_cd_addr(),
+          .parent_cd_size = parent_context.get_parent_cd_size(),
           .parent_gas_used = parent_context.get_parent_gas_used(),
           .parent_gas_limit = parent_context.get_parent_gas_limit(),
           .tree_states = merkle_db.get_tree_state(),
@@ -1105,7 +1207,7 @@ void Execution::handle_exit_call()
         // Safe since the nested context gas limit should be clamped to the available gas.
         parent_context.set_gas_used(result.gas_used + parent_context.get_gas_used());
         if (result.success) {
-            parent_context.set_side_effect_states(child_context->get_side_effect_states());
+            parent_context.set_side_effect_states(result.side_effect_states);
         }
         parent_context.set_child_context(std::move(child_context));
 
@@ -1125,7 +1227,13 @@ void Execution::handle_exceptional_halt(ContextInterface& context)
 {
     context.set_gas_used(context.get_gas_limit()); // Consume all gas.
     context.halt();
-    set_execution_result({ .rd_offset = 0, .rd_size = 0, .gas_used = context.get_gas_used(), .success = false });
+    set_execution_result({
+        .rd_offset = 0,
+        .rd_size = 0,
+        .gas_used = context.get_gas_used(),
+        .side_effect_states = context.get_side_effect_states(),
+        .success = false,
+    });
 }
 
 void Execution::dispatch_opcode(ExecutionOpCode opcode,
@@ -1150,6 +1258,9 @@ void Execution::dispatch_opcode(ExecutionOpCode opcode,
     case ExecutionOpCode::DIV:
         call_with_operands(&Execution::div, context, resolved_operands);
         break;
+    case ExecutionOpCode::FDIV:
+        call_with_operands(&Execution::fdiv, context, resolved_operands);
+        break;
     case ExecutionOpCode::EQ:
         call_with_operands(&Execution::eq, context, resolved_operands);
         break;
@@ -1161,6 +1272,12 @@ void Execution::dispatch_opcode(ExecutionOpCode opcode,
         break;
     case ExecutionOpCode::NOT:
         call_with_operands(&Execution::op_not, context, resolved_operands);
+        break;
+    case ExecutionOpCode::SHL:
+        call_with_operands(&Execution::shl, context, resolved_operands);
+        break;
+    case ExecutionOpCode::SHR:
+        call_with_operands(&Execution::shr, context, resolved_operands);
         break;
     case ExecutionOpCode::CAST:
         call_with_operands(&Execution::cast, context, resolved_operands);
@@ -1177,8 +1294,14 @@ void Execution::dispatch_opcode(ExecutionOpCode opcode,
     case ExecutionOpCode::CALL:
         call_with_operands(&Execution::call, context, resolved_operands);
         break;
+    case ExecutionOpCode::STATICCALL:
+        call_with_operands(&Execution::static_call, context, resolved_operands);
+        break;
     case ExecutionOpCode::RETURN:
         call_with_operands(&Execution::ret, context, resolved_operands);
+        break;
+    case ExecutionOpCode::REVERT:
+        call_with_operands(&Execution::revert, context, resolved_operands);
         break;
     case ExecutionOpCode::JUMP:
         call_with_operands(&Execution::jump, context, resolved_operands);

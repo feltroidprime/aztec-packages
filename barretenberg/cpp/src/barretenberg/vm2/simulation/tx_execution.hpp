@@ -21,6 +21,7 @@ class TxExecution final {
                 ContextProviderInterface& context_provider,
                 HighLevelMerkleDBInterface& merkle_db,
                 WrittenPublicDataSlotsTreeCheckInterface& written_public_data_slots_tree,
+                RetrievedBytecodesTreeCheckInterface& retrieved_bytecodes_tree,
                 FieldGreaterThanInterface& field_gt,
                 Poseidon2Interface& poseidon2,
                 EventEmitterInterface<TxEvent>& event_emitter)
@@ -30,7 +31,7 @@ class TxExecution final {
         , field_gt(field_gt)
         , poseidon2(poseidon2)
         , events(event_emitter)
-        , tx_context(merkle_db, written_public_data_slots_tree)
+        , tx_context(merkle_db, written_public_data_slots_tree, retrieved_bytecodes_tree, context_provider)
     {}
 
     void simulate(const Tx& tx);
@@ -55,7 +56,6 @@ class TxExecution final {
                                   bool success,
                                   const Gas& start_gas,
                                   const Gas& end_gas,
-                                  const Gas& gas_limit,
                                   const TxContextEvent& state_before,
                                   const TxContextEvent& state_after);
     void pay_fee(const FF& fee_payer, const FF& fee, const uint128_t& fee_per_da_gas, const uint128_t& fee_per_l2_gas);
@@ -63,6 +63,12 @@ class TxExecution final {
     void emit_l2_to_l1_message(bool revertible, const ScopedL2ToL1Message& l2_to_l1_message);
     void emit_nullifier(bool revertible, const FF& nullifier);
     void emit_note_hash(bool revertible, const FF& note_hash);
+
+    void pad_trees();
+
+    void cleanup();
+
+    void emit_empty_phase(TransactionPhase phase);
 };
 
 } // namespace bb::avm2::simulation
