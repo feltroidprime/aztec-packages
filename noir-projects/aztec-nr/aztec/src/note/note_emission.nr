@@ -20,6 +20,10 @@ pub struct NoteEmission<Note> {
     pub note: Note,
     pub storage_slot: Field,
     pub note_hash_counter: u32, // a note_hash_counter of 0 means settled
+
+    // NoteEmission is expected to be constructed when a note is created, which means that the `context` object will be
+    // in scope. By storing a reference to it inside this object we remove the need for its methods to receive it,
+    // resulting in a cleaner end-user API.
     context: &mut PrivateContext,
 }
 
