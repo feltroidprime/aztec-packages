@@ -30,7 +30,6 @@ pub contract NoConstructor {
         let note = ValueNote::new(value, context.msg_sender());
 
         storage.private_mutable.initialize(note).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

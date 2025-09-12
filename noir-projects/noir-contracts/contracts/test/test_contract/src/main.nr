@@ -142,7 +142,6 @@ pub contract Test {
         // docs:start:create_note
         let note = UintNote::new(value, owner);
         create_note(&mut context, storage_slot, note).emit(
-            &mut context,
             owner,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

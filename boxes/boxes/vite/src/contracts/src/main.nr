@@ -22,7 +22,6 @@ contract BoxReact {
         let mut new_number = ValueNote::new(number, owner);
 
         numbers.at(owner).initialize(new_number).emit(
-            &mut context,
             owner,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -34,7 +33,6 @@ contract BoxReact {
         let mut new_number = ValueNote::new(number, owner);
 
         numbers.at(owner).replace(new_number).emit(
-            &mut context,
             owner,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

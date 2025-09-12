@@ -24,11 +24,7 @@ pub contract NoteGetter {
     fn insert_note(value: Field) {
         let note = ValueNote::new(value, context.msg_sender());
 
-        storage.set.insert(note).emit(
-            &mut context,
-            context.msg_sender(),
-            MessageDelivery.CONSTRAINED_ONCHAIN,
-        );
+        storage.set.insert(note).emit(context.msg_sender(), MessageDelivery.CONSTRAINED_ONCHAIN);
     }
 
     #[utility]

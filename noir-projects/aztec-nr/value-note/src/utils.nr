@@ -33,7 +33,7 @@ pub fn increment(
     let note = ValueNote::new(amount, recipient);
     // Insert the new note to the owner's set of notes and emit the log if value is non-zero.
     // TODO: consider how to give devs choice over this `encode_and_encrypt_note` function. At the moment, it's hard-coded as one of many potential strategies.
-    balance.insert(note).emit(balance.context, recipient, MessageDelivery.CONSTRAINED_ONCHAIN);
+    balance.insert(note).emit(recipient, MessageDelivery.CONSTRAINED_ONCHAIN);
 }
 
 // Find some of the `owner`'s notes whose values add up to the `amount`.

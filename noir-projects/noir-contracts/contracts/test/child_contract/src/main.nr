@@ -63,7 +63,6 @@ pub contract Child {
         // docs:end:valuenote_new
 
         storage.a_map_with_private_values.at(owner).insert(note).emit(
-            &mut context,
             owner,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

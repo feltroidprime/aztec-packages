@@ -102,7 +102,6 @@ pub contract StateVars {
         let new_note = ValueNote::new(value, context.msg_sender());
 
         storage.private_immutable.initialize(new_note).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -113,7 +112,6 @@ pub contract StateVars {
         let private_mutable = ValueNote::new(value, context.msg_sender());
 
         storage.private_mutable.initialize(private_mutable).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -124,7 +122,6 @@ pub contract StateVars {
         let new_note = ValueNote::new(value, context.msg_sender());
 
         storage.private_mutable.replace(new_note).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -143,7 +140,6 @@ pub contract StateVars {
 
         // Replace existing note with new note
         storage.private_mutable.replace(new_note).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

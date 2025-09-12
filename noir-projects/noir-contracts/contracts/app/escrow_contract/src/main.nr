@@ -27,7 +27,7 @@ pub contract Escrow {
         // docs:start:addressnote_new
         let note = AddressNote::new(owner, owner);
         // docs:end:addressnote_new
-        storage.owner.initialize(note).emit(&mut context, owner, MessageDelivery.CONSTRAINED_ONCHAIN);
+        storage.owner.initialize(note).emit(owner, MessageDelivery.CONSTRAINED_ONCHAIN);
     }
 
     // docs:start:withdraw

@@ -102,7 +102,6 @@ pub contract DocsExample {
         let new_card = CardNote::new(points, context.msg_sender());
 
         storage.private_immutable.initialize(new_card).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -129,7 +128,6 @@ pub contract DocsExample {
 
         // docs:start:state_vars-PrivateMutableReplace
         storage.legendary_card.replace(new_card).emit(
-            &mut context,
             context.msg_sender(),
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

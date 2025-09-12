@@ -85,7 +85,6 @@ pub contract AppSubscription {
         note.remaining_txs -= 1;
 
         storage.subscriptions.at(user_address).replace(note).emit(
-            &mut context,
             user_address,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );
@@ -156,7 +155,6 @@ pub contract AppSubscription {
 
         let subscription_note = SubscriptionNote::new(subscriber, expiry_block_number, tx_count);
         storage.subscriptions.at(subscriber).initialize_or_replace(subscription_note).emit(
-            &mut context,
             subscriber,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

@@ -78,11 +78,7 @@ pub contract Crowdfunding {
         // contract by proving that the hash of this note exists in the note hash tree.
         let note = UintNote::new(amount, donor);
 
-        storage.donation_receipts.insert(note).emit(
-            &mut context,
-            donor,
-            MessageDelivery.CONSTRAINED_ONCHAIN,
-        );
+        storage.donation_receipts.insert(note).emit(donor, MessageDelivery.CONSTRAINED_ONCHAIN);
     }
     // docs:end:donate
 
