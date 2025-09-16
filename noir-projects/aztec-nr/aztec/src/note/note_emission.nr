@@ -82,6 +82,40 @@ where
     }
 
     pub fn discard(_self: Self) {}
+
+    /// Internal utility function to remove the context from a `NoteEmission`. Sometimes required due to Noir not
+    /// allowing types that hold mutable references (like `NoteEmission`) from if expressions.
+    ///
+    /// The returned value can be converted back into a `NoteEmission` by calling the `attach_context` method.
+    pub(crate) fn strip_context(self) -> NoteEmissionNoContext<Note> {
+        NoteEmissionNoContext {
+            note: self.note,
+            storage_slot: self.storage_slot,
+            note_hash_counter: self.note_hash_counter,
+        }
+    }
+}
+
+/// An internal variant of `NoteEmission` to use with the `strip_context` and `attach_context` methods.
+pub(crate) struct NoteEmissionNoContext<Note> {
+    pub(crate) note: Note,
+    pub(crate) storage_slot: Field,
+    pub(crate) note_hash_counter: u32,
+}
+
+impl<Note> NoteEmissionNoContext<Note>
+where
+    Note: NoteType + Packable,
+{
+    /// Restores a `NoteEmission` on which `strip_context` has been called by inserting the `context` value again.
+    pub(crate) fn attach_context(self, context: &mut PrivateContext) -> NoteEmission<Note> {
+        NoteEmission::new(
+            self.note,
+            self.storage_slot,
+            self.note_hash_counter,
+            context,
+        )
+    }
 }
 
 /**

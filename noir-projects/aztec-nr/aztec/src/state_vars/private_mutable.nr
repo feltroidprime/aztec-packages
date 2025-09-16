@@ -355,11 +355,17 @@ where
         let is_initialized =
             unsafe { check_nullifier_exists(self.compute_initialization_nullifier()) };
 
-        if !is_initialized {
-            self.initialize(init_note)
+        // A NoteEmission contains a mutable reference to the context, and Noir disallows returning these from an if
+        // expression. We therefore strip the context in both if branches, and then attach it back before returning
+        // ourselves. We can do this because the context is a singleton - both branches hold references to the same
+        // context in `self`.
+        let note_emission_no_context = if !is_initialized {
+            self.initialize(init_note).strip_context()
         } else {
-            self.replace(transform_fn)
-        }
+            self.replace(transform_fn).strip_context()
+        };
+
+        note_emission_no_context.attach_context(self.context)
     }
 
     /// Reads the current note of a PrivateMutable state variable instance.
