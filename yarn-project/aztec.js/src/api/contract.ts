@@ -58,6 +58,7 @@ export {
   type PartialAddress,
   type ContractClassWithId,
   type ContractInstanceWithAddress,
+  type ContractInstantiationData,
   getContractClassFromArtifact,
   getContractInstanceFromInstantiationParams,
   type NodeInfo,
