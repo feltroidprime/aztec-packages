@@ -16,20 +16,20 @@ export class ExtensionWallet {
     window.addEventListener('message', async event => {
       if (event.source !== window) return;
 
-      const { messageId, response } = event.data;
-      if (!response) {
+      const { messageId, result, error } = event.data;
+      if (!messageId) {
         return;
       }
-      const { resolve, reject } = wallet.inFlight.get(messageId);
-      if (!resolve || !reject) {
+      if (!wallet.inFlight.has(messageId)) {
         console.error('No in-flight message for id', messageId);
         return;
       }
-      const { value, error } = response;
+      const { resolve, reject } = wallet.inFlight.get(messageId);
+
       if (error) {
         reject(new Error(error));
       } else {
-        resolve(value);
+        resolve(result);
       }
       wallet.inFlight.delete(messageId);
     });
@@ -38,10 +38,11 @@ export class ExtensionWallet {
         const schema = generateWalletSchema(receiver);
         if (schemaHasMethod(schema, prop.toString())) {
           return async (...args: any[]) => {
-            return await target.postMessage({
+            const result = await target.postMessage({
               type: prop.toString() as keyof FunctionsOf<Wallet>,
               args,
             });
+            return schema[prop.toString() as keyof typeof schema].returnType().parseAsync(result);
           };
         } else {
           return target[prop];
