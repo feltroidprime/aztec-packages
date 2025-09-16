@@ -5,12 +5,14 @@
 #include "barretenberg/commitment_schemes/shplonk/shplemini.hpp"
 #include "barretenberg/common/constexpr_utils.hpp"
 #include "barretenberg/common/thread.hpp"
+#include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/honk/library/grand_product_library.hpp"
 #include "barretenberg/honk/proof_system/logderivative_library.hpp"
 #include "barretenberg/relations/permutation_relation.hpp"
 #include "barretenberg/sumcheck/sumcheck.hpp"
 #include "barretenberg/vm2/common/constants.hpp"
 #include "barretenberg/vm2/constraining/polynomials.hpp"
+#include "barretenberg/vm2/generated/columns.hpp"
 #include "barretenberg/vm2/tooling/stats.hpp"
 
 namespace bb::avm2 {
@@ -166,6 +168,31 @@ HonkProof AvmProver::export_proof()
 
 HonkProof AvmProver::construct_proof()
 {
+    // auto all = prover_polynomials.get_all();
+    // for (size_t i = 0; i < NUM_COLUMNS_WITHOUT_SHIFTS; i++) {
+    //     if (all[i].size() == 0) {
+    //         continue;
+    //     }
+    //     std::vector<FF> ff_vector;
+    //     for (uint32_t row = 0; row < all[i].end_index(); row++) {
+    //         ff_vector.push_back(all[i][row]);
+    //     }
+    //     auto hash = bb::crypto::sha256(
+    //         std::span<uint8_t>(reinterpret_cast<uint8_t*>(ff_vector.data()), ff_vector.size() * sizeof(FF)));
+    //     std::cout << "Hash for " << COLUMN_NAMES[static_cast<size_t>(i)] << " is " << hash << " ("
+    //               << all[i].start_index() << " to " << all[i].end_index() << " size: " << all[i].size() << ")"
+    //               << std::endl;
+    // }
+
+    // auto& col = all[static_cast<size_t>(Column::bc_decomposition_bytes_rem_min_one_inv)];
+    // for (uint32_t row = 0; row < col.end_index(); row++) {
+    //     // std::cout << col[row] << std::endl;
+    //     std::cout << std::hex << col[row].data[0] << " ";
+    //     std::cout << std::hex << col[row].data[1] << " ";
+    //     std::cout << std::hex << col[row].data[2] << " ";
+    //     std::cout << std::hex << col[row].data[3] << std::endl;
+    // }
+
     // Add circuit size public input size and public inputs to transcript.
     execute_preamble_round();
 

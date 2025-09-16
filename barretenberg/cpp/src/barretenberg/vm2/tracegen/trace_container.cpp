@@ -122,6 +122,7 @@ void TraceContainer::invert_column(Column col)
     std::unique_lock lock(column_data.mutex);
     for (auto& [row, value] : column_data.rows) {
         // ff_vector.push_back(value);
+        // value = value.from_montgomery_form().to_montgomery_form().invert();
         value = value.invert();
     }
     // FF::batch_invert<RefVector<FF>&>(ff_vector);
