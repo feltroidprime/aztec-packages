@@ -3,8 +3,8 @@ use aztec::macros::aztec;
 #[aztec]
 contract BoxReact {
     use aztec::{
-        messages::message_delivery::MessageDelivery,
         macros::{functions::{initializer, private, utility}, storage::storage},
+        messages::message_delivery::MessageDelivery,
         protocol_types::address::AztecAddress,
         state_vars::{Map, PrivateMutable},
     };
@@ -21,18 +21,14 @@ contract BoxReact {
         let numbers = storage.numbers;
         let new_number = ValueNote::new(number, owner);
 
-        numbers.at(owner).initialize(new_number).emit(
-            owner,
-            MessageDelivery.CONSTRAINED_ONCHAIN,
-        );
+        numbers.at(owner).initialize(new_number).emit(owner, MessageDelivery.CONSTRAINED_ONCHAIN);
     }
 
     #[private]
     fn setNumber(number: Field, owner: AztecAddress) {
         let numbers = storage.numbers;
-        let new_number = ValueNote::new(number, owner);
 
-        numbers.at(owner).replace(new_number).emit(
+        numbers.at(owner).replace(|_old| ValueNote::new(number, owner)).emit(
             owner,
             MessageDelivery.CONSTRAINED_ONCHAIN,
         );

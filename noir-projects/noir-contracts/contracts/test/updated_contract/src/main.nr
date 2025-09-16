@@ -26,8 +26,11 @@ contract Updated {
     #[private]
     fn set_private_value() {
         let owner = context.msg_sender();
-        let new_note = ValueNote::new(27, owner);
-        storage.private_value.replace(new_note).emit(owner, MessageDelivery.CONSTRAINED_ONCHAIN);
+
+        storage.private_value.replace(|_old| ValueNote::new(27, owner)).emit(
+            owner,
+            MessageDelivery.CONSTRAINED_ONCHAIN,
+        );
     }
 
     #[public]
