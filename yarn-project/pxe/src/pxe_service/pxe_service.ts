@@ -167,7 +167,7 @@ export class PXEService implements PXE {
       taggingDataProvider,
       tipsStore,
       config,
-      loggerOrSuffix,
+      log,
     );
 
     const jobQueue = new SerialQueue();
