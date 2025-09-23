@@ -167,6 +167,19 @@ unconstrained fn compute_var_args_hash() {
 }
 
 #[test]
+unconstrained fn compute_calldata_hash() {
+    let mut input = [0; 100];
+    for i in 0..input.len() {
+        input[i] = i as Field;
+    }
+    let hash = hash_calldata_array(input);
+    dep::std::println(hash);
+    let hash_check = hash_calldata(input.as_slice());
+    assert(hash == hash_check);
+    assert(hash == 0x191383c9f8964afd3ea8879a03b7dda65d6724773966d18dcf80e452736fc1f3);
+}
+
+#[test]
 unconstrained fn public_bytecode_commitment() {
     let mut input = [0; MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS];
     let len = 99;

@@ -5,7 +5,7 @@
 #include "barretenberg/vm2/generated/relations/lookups_calldata_hashing.hpp"
 #include "barretenberg/vm2/tracegen/lib/interaction_def.hpp"
 
-using bb::crypto::Poseidon2;
+using Poseidon2 = bb::crypto::Poseidon2<bb::crypto::Poseidon2Bn254ScalarFieldParams>;
 
 namespace bb::avm2::tracegen {
 
@@ -25,7 +25,7 @@ void CalldataTraceBuilder::process_retrieval(
                           { C::calldata_sel, 1 },
                           { C::calldata_context_id, context_id },
                           { C::calldata_value, calldata[i] },
-                          { C::calldata_index, i },
+                          { C::calldata_index, i + 1 },
                           { C::calldata_latch, (i == calldata.size() - 1) ? 1 : 0 },
 
                       } });
@@ -45,39 +45,48 @@ void CalldataTraceBuilder::process_hashing(
         size_t input_size = event.calldata.size() + 1; // +1 for the separator
         calldata_with_sep.reserve(input_size);
         calldata_with_sep.insert(calldata_with_sep.end(), event.calldata.begin(), event.calldata.end());
+        auto calldata_field_at = [&calldata_with_sep](size_t i) -> FF {
+            return i < calldata_with_sep.size() ? calldata_with_sep[i] : 0;
+        };
 
-        auto calldata_hash = Poseidon2<crypto::Poseidon2Bn254ScalarFieldParams>::hash(calldata_with_sep);
-        size_t round = 0;
-        while (input_size > 0) {
-            std::array<FF, 4> input = {};
-            size_t chunk_size = std::min(input_size, static_cast<size_t>(3));
-            // We hash the calldata with the separator
-            for (size_t j = 0; j < chunk_size; j++) {
-                input[j] = calldata_with_sep[(round * 3) + j];
-            }
-
-            input_size -= chunk_size;
-
+        FF output_hash = Poseidon2::hash(calldata_with_sep);
+        auto padding_amount = (3 - (calldata_with_sep.size() % 3)) % 3;
+        auto num_rounds = (calldata_with_sep.size() + padding_amount) / 3;
+        uint32_t index = 0;
+        while (num_rounds > 0) {
             trace.set(row,
                       { {
-                          { C::cd_hashing_sel, 1 },
-                          { C::cd_hashing_context_id, event.context_id },
-                          { C::cd_hashing_length_remaining, input_size },
-                          { C::cd_hashing_input_0_, input[0] },
-                          { C::cd_hashing_input_1_, input[1] },
-                          { C::cd_hashing_input_2_, input[2] },
-                          { C::cd_hashing_output_hash, input_size == 0 ? calldata_hash : 0 },
-                          { C::cd_hashing_latch, (input_size == 0) ? 1 : 0 },
+                          { C::calldata_hashing_sel, 1 },
+                          { C::calldata_hashing_start, index == 0 ? 1 : 0 },
+                          { C::calldata_hashing_sel_not_start, index == 0 ? 0 : 1 },
+                          { C::calldata_hashing_context_id, event.context_id },
+                          { C::calldata_hashing_calldata_size, event.calldata.size() },
+                          { C::calldata_hashing_input_len, calldata_with_sep.size() },
+                          { C::calldata_hashing_rounds_rem, num_rounds },
+                          { C::calldata_hashing_index_0_, index },
+                          { C::calldata_hashing_index_1_, index + 1 },
+                          { C::calldata_hashing_index_2_, index + 2 },
+                          { C::calldata_hashing_input_0_, calldata_field_at(index) },
+                          { C::calldata_hashing_input_1_, calldata_field_at(index + 1) },
+                          { C::calldata_hashing_input_2_, calldata_field_at(index + 2) },
+                          { C::calldata_hashing_output_hash, output_hash },
+                          { C::calldata_hashing_sel_not_padding_1, (num_rounds == 1) && (padding_amount == 2) ? 0 : 1 },
+                          { C::calldata_hashing_sel_not_padding_2, (num_rounds == 1) && (padding_amount > 0) ? 0 : 1 },
+                          { C::calldata_hashing_latch, num_rounds == 1 ? 1 : 0 },
                       } });
-            round++;
+            index += 3;
             row++;
+            num_rounds--;
         }
     }
 }
 
 const InteractionDefinition CalldataTraceBuilder::interactions =
     InteractionDefinition()
-        .add<lookup_calldata_hashing_cd_hash_settings, InteractionType::LookupSequential>()
-        .add<lookup_calldata_hashing_cd_hash_end_settings, InteractionType::LookupSequential>();
+        .add<lookup_calldata_hashing_get_calldata_field_0_settings, InteractionType::LookupSequential>()
+        .add<lookup_calldata_hashing_get_calldata_field_1_settings, InteractionType::LookupSequential>()
+        .add<lookup_calldata_hashing_get_calldata_field_2_settings, InteractionType::LookupSequential>()
+        .add<lookup_calldata_hashing_check_final_size_settings, InteractionType::LookupSequential>()
+        .add<lookup_calldata_hashing_poseidon2_hash_settings, InteractionType::LookupSequential>();
 
 } // namespace bb::avm2::tracegen

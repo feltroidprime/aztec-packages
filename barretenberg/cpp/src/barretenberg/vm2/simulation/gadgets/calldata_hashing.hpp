@@ -26,6 +26,12 @@ class CalldataHasher : public CalldataHashingInterface {
     Poseidon2Interface& hasher;
 };
 
+class CalldataHashingProviderInterface {
+  public:
+    virtual ~CalldataHashingProviderInterface() = default;
+    virtual std::unique_ptr<CalldataHashingInterface> make_calldata_hasher(uint32_t context_id) = 0;
+};
+
 class CalldataHashingProvider : public CalldataHashingProviderInterface {
   public:
     CalldataHashingProvider(Poseidon2Interface& hasher, EventEmitterInterface<CalldataEvent>& event_emitter)
@@ -33,7 +39,7 @@ class CalldataHashingProvider : public CalldataHashingProviderInterface {
         , events(event_emitter)
     {}
 
-    std::unique_ptr<CalldataHashingInterface> make_cd_hasher(uint32_t context_id) override
+    std::unique_ptr<CalldataHashingInterface> make_calldata_hasher(uint32_t context_id) override
     {
         return std::make_unique<CalldataHasher>(context_id, hasher, events);
     }
