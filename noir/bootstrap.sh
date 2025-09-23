@@ -77,7 +77,7 @@ function build_native {
     return
   fi
 
-  apt update && apt install -y pkg-config libssl-dev
+  sudo apt update && sudo apt install -y pkg-config libssl-dev
 
   cd noir-repo
   parallel --tag --line-buffer --halt now,fail=1 ::: \
