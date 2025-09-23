@@ -77,6 +77,8 @@ function build_native {
     return
   fi
 
+  sudo apt update && sudo apt install -y pkg-config libssl-dev
+
   cd noir-repo
   parallel --tag --line-buffer --halt now,fail=1 ::: \
     "cargo fmt --all --check" \
