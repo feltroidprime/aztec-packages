@@ -19,6 +19,7 @@ export type TxExecutionOptions = {
    * but higher fee. The nullifier ensures only one transaction can succeed.
    */
   txNonce?: Fr;
+  isFeePayer: boolean;
 };
 
 /**
@@ -35,7 +36,7 @@ export interface EntrypointInterface {
    */
   createTxExecutionRequest(
     exec: ExecutionPayload,
-    feeOptions: FeeOptions,
+    gasSettings: GasSettings,
     options: TxExecutionOptions,
   ): Promise<TxExecutionRequest>;
 }

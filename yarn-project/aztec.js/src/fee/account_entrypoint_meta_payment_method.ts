@@ -1,8 +1,4 @@
-import {
-  EncodedAppEntrypointCalls,
-  EncodedCallsForEntrypoint,
-  computeCombinedPayloadHash,
-} from '@aztec/entrypoints/encoding';
+import { EncodedAppEntrypointCalls } from '@aztec/entrypoints/encoding';
 import type { AuthWitnessProvider, FeePaymentMethod } from '@aztec/entrypoints/interfaces';
 import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import {
@@ -44,17 +40,16 @@ export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
   }
 
   async getExecutionPayload(gasSettings: GasSettings): Promise<ExecutionPayload> {
-    const emptyAppCalls = await EncodedAppEntrypointCalls.fromAppExecution([]);
     // Get the execution payload for the fee, it includes the calls and potentially authWitnesses
     const { calls: feeCalls, authWitnesses: feeAuthwitnesses } =
       await this.paymentMethod.getExecutionPayload(gasSettings);
     // Encode the calls for the fee
     const feePayer = await this.paymentMethod.getFeePayer();
     const isFeePayer = feePayer.equals(this.accountAddress);
-    const feeEncodedCalls = await EncodedCallsForEntrypoint.fromFeeCalls(feeCalls, isFeePayer);
+    const feeEncodedCalls = await EncodedAppEntrypointCalls.create(feeCalls);
 
     // Get the entrypoint args
-    const args = [emptyAppCalls, feeEncodedCalls, false];
+    const args = [feeEncodedCalls, isFeePayer, false];
     const feePaymentArtifact =
       typeof this.feePaymentNameOrArtifact === 'string'
         ? getFunctionArtifactByName(this.artifact, this.feePaymentNameOrArtifact)
@@ -71,15 +66,13 @@ export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
     );
 
     // Compute the authwitness required to verify the combined payload
-    const combinedPayloadAuthWitness = await this.authWitnessProvider.createAuthWit(
-      await computeCombinedPayloadHash(emptyAppCalls, feeEncodedCalls),
-    );
+    const payloadAuthWitness = await this.authWitnessProvider.createAuthWit(await feeEncodedCalls.hash());
 
     return new ExecutionPayload(
       [entrypointCall],
-      [combinedPayloadAuthWitness, ...feeAuthwitnesses],
+      [payloadAuthWitness, ...feeAuthwitnesses],
       [],
-      [...emptyAppCalls.hashedArguments, ...feeEncodedCalls.hashedArguments],
+      feeEncodedCalls.hashedArguments,
     );
   }
 

@@ -1,13 +1,11 @@
 use crate::context::PrivateContext;
 
 use dep::protocol_types::{
-    constants::{GENERATOR_INDEX__COMBINED_PAYLOAD, GENERATOR_INDEX__TX_NULLIFIER},
-    hash::poseidon2_hash_with_separator,
-    traits::Hash,
+    constants::GENERATOR_INDEX__TX_NULLIFIER, hash::poseidon2_hash_with_separator, traits::Hash,
 };
 
 use crate::authwit::auth::{compute_authwit_message_hash, IS_VALID_SELECTOR};
-use crate::authwit::entrypoint::{app::AppPayload, fee::FeePayload};
+use crate::authwit::entrypoint::app::AppPayload;
 
 pub struct AccountActions<Context> {
     context: Context,
@@ -28,27 +26,24 @@ impl<Context> AccountActions<Context> {
 impl AccountActions<&mut PrivateContext> {
 
     /**
-     * Verifies that the `app_hash` and `fee_hash` are authorized and then executes them.
+     * Verifies that the `app_hash` is authorized and then executes them.
      *
-     * Executes the `fee_payload` and `app_payload` in sequence.
-     * Will execute the `fee_payload` as part of the setup, and then enter the app phase.
+     * Executes the `app_payload`.
      *
      * @param app_payload The payload that contains the calls to be executed in the app phase.
-     * @param fee_payload The payload that contains the calls to be executed in the setup phase.
      */
     // docs:start:entrypoint
-    pub fn entrypoint(self, app_payload: AppPayload, fee_payload: FeePayload, cancellable: bool) {
+    pub fn entrypoint(self, app_payload: AppPayload, is_fee_payer: bool, cancellable: bool) {
         let valid_fn = self.is_valid_impl;
 
-        let combined_payload_hash = poseidon2_hash_with_separator(
-            [app_payload.hash(), fee_payload.hash()],
-            GENERATOR_INDEX__COMBINED_PAYLOAD,
-        );
-        assert(valid_fn(self.context, combined_payload_hash));
+        assert(valid_fn(self.context, app_payload.hash()));
 
-        fee_payload.execute_calls(self.context);
-        self.context.end_setup();
+        if is_fee_payer {
+            self.context.set_as_fee_payer();
+            self.context.end_setup();
+        }
         app_payload.execute_calls(self.context);
+
         if cancellable {
             let tx_nullifier = poseidon2_hash_with_separator(
                 [app_payload.tx_nonce],

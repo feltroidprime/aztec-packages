@@ -5,9 +5,10 @@ import {
   GAS_ESTIMATION_TEARDOWN_L2_GAS_LIMIT,
 } from '@aztec/constants';
 import type { FeeOptions, SimulationUserFeeOptions, UserFeeOptions } from '@aztec/entrypoints/interfaces';
-import type { ExecutionPayload } from '@aztec/entrypoints/payload';
+import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
 import { createLogger } from '@aztec/foundation/log';
+import { ProtocolContractAddress } from '@aztec/protocol-contracts';
 import type { ContractArtifact } from '@aztec/stdlib/abi';
 import type { AuthWitness } from '@aztec/stdlib/auth-witness';
 import type { AztecAddress } from '@aztec/stdlib/aztec-address';
@@ -81,9 +82,12 @@ export abstract class BaseWallet implements Wallet {
     from: AztecAddress,
     feeOptions: FeeOptions,
   ): Promise<TxExecutionRequest> {
-    const executionOptions = { txNonce: Fr.random(), cancellable: false };
+    const isFeePayer = from.equals(await feeOptions.paymentMethod.getFeePayer());
+    const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
     const fromAccount = await this.getAccountFromAddress(from);
-    return fromAccount.createTxExecutionRequest(executionPayload, feeOptions, executionOptions);
+    const feeExecutionPayload = await feeOptions.paymentMethod.getExecutionPayload(feeOptions.gasSettings);
+    const combinedExecutionPayload = mergeExecutionPayloads([feeExecutionPayload, executionPayload]);
+    return fromAccount.createTxExecutionRequest(combinedExecutionPayload, feeOptions.gasSettings, executionOptions);
   }
 
   public async createAuthWit(

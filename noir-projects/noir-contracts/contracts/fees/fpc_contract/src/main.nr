@@ -101,6 +101,8 @@ pub contract FPC {
 
         // Set the FPC as the fee payer of the tx.
         context.set_as_fee_payer();
+        // End the setup phase, from now on all side effects are revertible
+        context.end_setup();
     }
     // docs:end:fee_entrypoint_private
 
