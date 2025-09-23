@@ -76,6 +76,9 @@ function build_native {
   if cache_download noir-$hash.tar.gz; then
     return
   fi
+
+  apt update && apt install -y pkg-config libssl-dev
+
   cd noir-repo
   parallel --tag --line-buffer --halt now,fail=1 ::: \
     "cargo fmt --all --check" \
