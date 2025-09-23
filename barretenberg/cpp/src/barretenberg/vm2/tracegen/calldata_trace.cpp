@@ -87,6 +87,7 @@ const InteractionDefinition CalldataTraceBuilder::interactions =
         .add<lookup_calldata_hashing_get_calldata_field_1_settings, InteractionType::LookupSequential>()
         .add<lookup_calldata_hashing_get_calldata_field_2_settings, InteractionType::LookupSequential>()
         .add<lookup_calldata_hashing_check_final_size_settings, InteractionType::LookupSequential>()
-        .add<lookup_calldata_hashing_poseidon2_hash_settings, InteractionType::LookupSequential>();
+        .add<lookup_calldata_hashing_poseidon2_hash_settings,
+             InteractionType::LookupGeneric>(); // Note: using lookup generic to avoid dedup issues
 
 } // namespace bb::avm2::tracegen

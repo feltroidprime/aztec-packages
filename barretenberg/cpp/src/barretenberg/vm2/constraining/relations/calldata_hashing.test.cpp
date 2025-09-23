@@ -734,7 +734,7 @@ TEST_F(CalldataHashingConstrainingTestTraceHelper, NegativePoseidonInteraction)
     // start rows must match, the below fails at row 1:
     check_relation<calldata_hashing>(trace);
     EXPECT_THROW_WITH_MESSAGE((check_all_interactions<CalldataTraceBuilder>(trace)),
-                              "Failed.*LOOKUP_CALLDATA_HASHING_POSEIDON2_HASH. .*at row 1");
+                              "Failed.*LOOKUP_CALLDATA_HASHING_POSEIDON2_HASH. .*row 1");
 
     for (uint32_t j = 1; j <= 4; j++) {
         trace.set(Column::calldata_hashing_output_hash, j, bad_hash_misordered);
@@ -742,7 +742,7 @@ TEST_F(CalldataHashingConstrainingTestTraceHelper, NegativePoseidonInteraction)
     // Again all relations will pass, but the lookup will fail at row 2 since the rounds_rem mismatch:
     check_relation<calldata_hashing>(trace);
     EXPECT_THROW_WITH_MESSAGE((check_all_interactions<CalldataTraceBuilder>(trace)),
-                              "Failed.*LOOKUP_CALLDATA_HASHING_POSEIDON2_HASH. .*at row 2");
+                              "Failed.*LOOKUP_CALLDATA_HASHING_POSEIDON2_HASH. .*row 2");
 
     // If we try and manipulate the input_len so rounds_rem does match...
     trace.set(Column::calldata_hashing_rounds_rem, 2, 2);

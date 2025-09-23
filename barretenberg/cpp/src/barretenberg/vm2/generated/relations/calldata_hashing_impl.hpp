@@ -15,6 +15,16 @@ void calldata_hashingImpl<FF_>::accumulate(ContainerOverSubrelations& evals,
 {
     using C = ColumnAndShifts;
 
+    const auto constants_GENERATOR_INDEX__PUBLIC_CALLDATA = FF(43);
+    const auto calldata_hashing_LATCH_CONDITION = in.get(C::calldata_hashing_latch) + in.get(C::precomputed_first_row);
+    const auto calldata_hashing_PADDING_1 =
+        in.get(C::calldata_hashing_sel) * (FF(1) - in.get(C::calldata_hashing_sel_not_padding_1));
+    const auto calldata_hashing_PADDING_2 =
+        in.get(C::calldata_hashing_sel) * (FF(1) - in.get(C::calldata_hashing_sel_not_padding_2));
+    const auto calldata_hashing_PADDING_DIFF =
+        ((FF(3) * in.get(C::calldata_hashing_rounds_rem) + in.get(C::calldata_hashing_index_0_)) -
+         in.get(C::calldata_hashing_input_len));
+
     { // TRACE_CONTINUITY
         using View = typename std::tuple_element_t<0, ContainerOverSubrelations>::View;
         auto tmp = (FF(1) - static_cast<View>(in.get(C::precomputed_first_row))) *
