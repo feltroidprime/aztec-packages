@@ -307,8 +307,6 @@ namespace data_copy;
 
     // ===== Reading cd column for top level cd copy =====
     // Reading from column
-    // TODO: data size for top level column reads need to be constrained
-    // After calldata hashing // todo ch - if #[DISPATCH_CD_COPY] is on for top level, we are covered
     pol commit cd_copy_col_read;
     #[CD_COPY_COLUMN]
     cd_copy_col_read = SEL_PERFORM_COPY * (1 - padding) * is_top_level * sel_cd_copy;

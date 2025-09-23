@@ -1,4 +1,4 @@
-#include "barretenberg/vm2/simulation/calldata_hashing.hpp"
+#include "barretenberg/vm2/simulation/gadgets/calldata_hashing.hpp"
 
 #include "gmock/gmock.h"
 #include <cstdint>
