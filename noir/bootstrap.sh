@@ -73,11 +73,12 @@ function noir_repo_content_hash {
 function build_native {
   set -euo pipefail
   local hash=$NOIR_HASH
+
+  sudo apt update && sudo apt install -y pkg-config libssl-dev
+
   if cache_download noir-$hash.tar.gz; then
     return
   fi
-
-  sudo apt update && sudo apt install -y pkg-config libssl-dev
 
   cd noir-repo
   parallel --tag --line-buffer --halt now,fail=1 ::: \
