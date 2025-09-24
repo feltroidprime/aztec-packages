@@ -5,6 +5,7 @@ import {
   type ContractInstanceWithAddress,
   getContractInstanceFromInstantiationParams,
 } from '@aztec/stdlib/contract';
+import { GasSettings } from '@aztec/stdlib/gas';
 import type { PXE } from '@aztec/stdlib/interfaces/client';
 import { deriveKeys } from '@aztec/stdlib/keys';
 
@@ -13,12 +14,11 @@ import { AccountWithSecretKey } from '../account/account_with_secret_key.js';
 import type { Salt } from '../account/index.js';
 import type { AccountInterface } from '../account/interface.js';
 import { Contract } from '../contract/contract.js';
-import { DeployMethod, type DeployOptions } from '../contract/deploy_method.js';
-import { DefaultWaitOpts, type WaitOpts } from '../contract/sent_tx.js';
+import { ContractInteractionWithFee } from '../contract/contract_interaction_with_fee.js';
+import { DeployMethod, type DeployOptions, type RequestDeployMethodOptions } from '../contract/deploy_method.js';
 import { AccountEntrypointMetaPaymentMethod } from '../fee/account_entrypoint_meta_payment_method.js';
 import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
 import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
-import { DeployAccountSentTx } from './deploy_account_sent_tx.js';
 import type { Wallet } from './wallet.js';
 
 /**
@@ -133,18 +133,7 @@ export class AccountManager {
     return this.accountContract;
   }
 
-  /**
-   * Add this account in the PXE Service and returns the associated wallet. Adding
-   * the account to the PXE Service is required for managing private state associated with it.
-   * Use the returned wallet to create Contract instances to be interacted with from this account.
-   * @param opts - Options to wait for the account to be synched.
-   * @returns A Wallet instance.
-   */
-  public async register(): Promise<AccountWithSecretKey> {
-    return this.getAccount();
-  }
-
-  public async getDeployMethod(): Promise<DeployMethod> {
+  private async getDeployMethodWithoutBundledFeePayment(): Promise<DeployMethod> {
     const artifact = await this.accountContract.getContractArtifact();
 
     if (!(await this.hasInitializer())) {
@@ -179,7 +168,7 @@ export class AccountManager {
    * @param originalPaymentMethod - originalPaymentMethod The original payment method to be wrapped.
    * @returns A FeePaymentMethod that routes the original one through the account's entrypoint (AccountEntrypointMetaPaymentMethod)
    */
-  public async getSelfPaymentMethod(originalPaymentMethod?: FeePaymentMethod) {
+  private async getSelfFeePaymentMethod(originalPaymentMethod?: FeePaymentMethod) {
     const artifact = await this.accountContract.getContractArtifact();
     const account = await this.getAccount();
     const address = account.getAddress();
@@ -201,39 +190,40 @@ export class AccountManager {
    * @param opts - Fee options to be used for the deployment.
    * @returns A SentTx object that can be waited to get the associated Wallet.
    */
-  public deploy(opts?: DeployAccountOptions): DeployAccountSentTx {
-    const sendTx = async () => {
-      const deployMethod = await this.getDeployMethod();
-      let fee = opts?.fee;
-      if (!opts?.deployAccount) {
-        const wrappedPaymentMethod = await this.getSelfPaymentMethod(opts?.fee?.paymentMethod);
-        fee = { ...fee, paymentMethod: wrappedPaymentMethod };
-      }
-
-      const tx = deployMethod.send({
-        from: opts?.deployAccount ?? AztecAddress.ZERO,
-        contractAddressSalt: new Fr(this.salt),
-        skipClassPublication: opts?.skipClassPublication ?? true,
-        skipInstancePublication: opts?.skipInstancePublication ?? true,
-        skipInitialization: opts?.skipInitialization ?? false,
-        universalDeploy: true,
-        fee,
-      });
-      return tx.getTxHash();
+  public async getDeployMethod(
+    opts?: DeployAccountOptions,
+    feePaymentMethod?: FeePaymentMethod,
+  ): Promise<DeployMethod | ContractInteractionWithFee> {
+    const deployMethod = await this.getDeployMethodWithoutBundledFeePayment();
+    const optionsWithDefaults: RequestDeployMethodOptions = {
+      deployer: opts?.deployAccount ?? AztecAddress.ZERO,
+      contractAddressSalt: new Fr(this.salt),
+      skipClassPublication: opts?.skipClassPublication ?? true,
+      skipInstancePublication: opts?.skipInstancePublication ?? true,
+      skipInitialization: opts?.skipInitialization ?? false,
     };
-    return new DeployAccountSentTx(this.wallet, sendTx, this.getAccount());
-  }
-
-  /**
-   * Deploys the account contract that backs this account if needed and awaits the tx to be mined.
-   * Uses the salt provided in the constructor or a randomly generated one. If no initialization
-   * is required it skips the transaction, and only registers the account in the PXE Service.
-   * @param opts - Options to wait for the tx to be mined.
-   * @returns An Account instance.
-   */
-  public async waitSetup(opts: DeployAccountOptions & WaitOpts = DefaultWaitOpts): Promise<AccountWithSecretKey> {
-    await ((await this.hasInitializer()) ? this.deploy(opts).wait(opts) : this.register());
-    return this.getAccount();
+    if (!opts?.deployAccount) {
+      if (!feePaymentMethod) {
+        throw new Error('Either opts.deployAccount or feePaymentMethod must be set');
+      }
+      if (
+        !opts?.fee?.gasSettings ||
+        !Object.keys(opts.fee.gasSettings).some(
+          key => opts.fee?.gasSettings?.[key as keyof typeof opts.fee.gasSettings] === undefined,
+        )
+      ) {
+        throw new Error('In order to perform a self-deployment, opts.fee.gasSettings must be set');
+      }
+      const wrappedPaymentMethod = await this.getSelfFeePaymentMethod(feePaymentMethod);
+      return new ContractInteractionWithFee(
+        this.wallet,
+        [await deployMethod.request(optionsWithDefaults)],
+        wrappedPaymentMethod,
+        opts.fee.gasSettings as GasSettings,
+        'append',
+      );
+    }
+    return deployMethod;
   }
 
   /**

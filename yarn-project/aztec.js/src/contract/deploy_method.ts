@@ -15,7 +15,6 @@ import { type Capsule, type TxProfileResult, collectOffchainEffects } from '@azt
 
 import { publishContractClass } from '../deployment/publish_class.js';
 import { publishInstance } from '../deployment/publish_instance.js';
-import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
 import type { Wallet } from '../wallet/wallet.js';
 import { BaseContractInteraction } from './base_contract_interaction.js';
 import type { Contract } from './contract.js';
@@ -26,28 +25,44 @@ import { DeploySentTx } from './deploy_sent_tx.js';
 import { getGasLimits } from './get_gas_limits.js';
 import type {
   ProfileMethodOptions,
+  RequestMethodOptions,
   SendMethodOptions,
   SimulationReturn,
   SimulationUserFeeOptions,
 } from './interaction_options.js';
 
+// docs:start:deploy_options
 /**
  * Options for deploying a contract on the Aztec network.
- * Allows specifying a contract address salt, and additional send method options.
+ * Allows specifying a contract address salt and different options to tweak contract publication
+ * and initialization
  */
-// docs:start:deploy_options
-export type DeployOptions = {
+export type RequestDeployMethodOptions = RequestMethodOptions & {
   /** An optional salt value used to deterministically calculate the contract address. */
   contractAddressSalt?: Fr;
-  /** Set to true to *not* include the sender in the address computation. */
-  universalDeploy?: boolean;
+  /**
+   * Deployer address that will be used for the deployed contract's address computation.
+   * If set to 0, the sender's address won't be mixed in
+   */
+  deployer?: AztecAddress;
   /** Skip contract class publication. */
   skipClassPublication?: boolean;
   /** Skip publication, instead just privately initialize the contract. */
   skipInstancePublication?: boolean;
   /** Skip contract initialization. */
   skipInitialization?: boolean;
-} & SendMethodOptions;
+};
+
+/**
+ * Extends the deployment options with the required parameters to send the transaction
+ */
+export type DeployOptions = RequestDeployMethodOptions & {
+  /**
+   * Set to true to *not* include the sender in the address computation. This option
+   * is mutually exclusive with "deployer"
+   */
+  universalDeploy?: boolean;
+} & Pick<SendMethodOptions, 'from' | 'fee'>;
 // docs:end:deploy_options
 // TODO(@spalladino): Add unit tests for this class!
 
@@ -110,7 +125,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @remarks This method does not have the same return type as the `request` in the ContractInteraction object,
    * it returns a promise for an array instead of a function call directly.
    */
-  public async request(options: DeployOptions): Promise<ExecutionPayload> {
+  public async request(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
     const publication = await this.getPublicationExecutionPayload(options);
 
     // TODO: Should we add the contracts to the DB here, or once the tx has been sent or mined?
@@ -160,7 +175,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - Contract creation options.
    * @returns An execution payload with potentially calls (and bytecode capsule) to the class registry and instance registry.
    */
-  protected async getPublicationExecutionPayload(options?: DeployOptions): Promise<ExecutionPayload> {
+  protected async getPublicationExecutionPayload(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
     const calls: ExecutionPayload[] = [];
 
     // Set contract instance object so it's available for populating the DeploySendTx object
@@ -207,7 +222,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - Deployment options.
    * @returns - An array of function calls.
    */
-  protected async getInitializationExecutionPayload(options?: DeployOptions): Promise<ExecutionPayload> {
+  protected async getInitializationExecutionPayload(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
     const executionsPayloads: ExecutionPayload[] = [];
     if (this.constructorArtifact && !options?.skipInitialization) {
       const { address } = await this.getInstance(options);
@@ -231,7 +246,12 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @returns A SentTx object that returns the receipt and the deployed contract instance.
    */
   public override send(options: DeployOptions): DeploySentTx<TContract> {
-    const sendTx = () => super.send(options).getTxHash();
+    const sendTx = async () => {
+      if (!options.universalDeploy) {
+        options.deployer = options.from;
+      }
+      return super.send(options).getTxHash();
+    };
     this.log.debug(`Sent deployment tx of ${this.artifact.name} contract`);
     return new DeploySentTx(this.wallet, sendTx, this.postDeployCtor, () => this.getInstance(options));
   }
@@ -242,14 +262,14 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - An object containing various initialization and publication options.
    * @returns An instance object.
    */
-  public async getInstance(options?: DeployOptions): Promise<ContractInstanceWithAddress> {
+  public async getInstance(options?: RequestDeployMethodOptions): Promise<ContractInstanceWithAddress> {
     if (!this.instance) {
       this.instance = await getContractInstanceFromInstantiationParams(this.artifact, {
         constructorArgs: this.args,
         salt: options?.contractAddressSalt ?? Fr.random(),
         publicKeys: this.publicKeys,
         constructorArtifact: this.constructorArtifact,
-        deployer: !options || options.universalDeploy ? AztecAddress.ZERO : options.from,
+        deployer: options?.deployer ? options.deployer : AztecAddress.ZERO,
       });
     }
     return this.instance;
@@ -261,6 +281,9 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @returns The proven tx.
    */
   public override async prove(options: DeployOptions): Promise<DeployProvenTx<TContract>> {
+    if (!options.universalDeploy) {
+      options.deployer = options.from;
+    }
     const txProvingResult = await this.proveInternal(options);
     return await DeployProvenTx.fromProvingResult(
       this.wallet,
@@ -280,6 +303,9 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    */
   public async simulate(options: SimulateDeployOptions): Promise<SimulationReturn<true>> {
     const executionPayload = await this.request(options);
+    if (!options.universalDeploy) {
+      options.deployer = options.from;
+    }
     const simulatedTx = await this.wallet.simulateTx(executionPayload, options);
 
     const { gasLimits, teardownGasLimits } = getGasLimits(simulatedTx, options.fee?.estimatedGasPadding);

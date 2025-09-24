@@ -9,7 +9,7 @@ import type { RequestMethodOptions, SimulateMethodOptions } from './interaction_
 export class BatchCall extends BaseContractInteraction {
   constructor(
     wallet: Wallet,
-    protected calls: BaseContractInteraction[],
+    protected interactions: (ExecutionPayload | BaseContractInteraction)[],
   ) {
     super(wallet);
   }
@@ -113,7 +113,14 @@ export class BatchCall extends BaseContractInteraction {
     return results;
   }
 
-  private async getRequests() {
-    return await Promise.all(this.calls.map(c => c.request()));
+  protected async getRequests() {
+    return await Promise.all(
+      this.interactions.map(i => {
+        if ('request' in i) {
+          return (i as BaseContractInteraction).request();
+        }
+        return i;
+      }),
+    );
   }
 }
