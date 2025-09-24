@@ -4,11 +4,9 @@ import {
   GAS_ESTIMATION_TEARDOWN_DA_GAS_LIMIT,
   GAS_ESTIMATION_TEARDOWN_L2_GAS_LIMIT,
 } from '@aztec/constants';
-import type { FeeOptions, SimulationUserFeeOptions, UserFeeOptions } from '@aztec/entrypoints/interfaces';
 import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
 import { createLogger } from '@aztec/foundation/log';
-import { ProtocolContractAddress } from '@aztec/protocol-contracts';
 import type { ContractArtifact } from '@aztec/stdlib/abi';
 import type { AuthWitness } from '@aztec/stdlib/auth-witness';
 import type { AztecAddress } from '@aztec/stdlib/aztec-address';
@@ -42,9 +40,11 @@ import { inspect } from 'util';
 
 import type { Account } from '../account/account.js';
 import type {
+  FeeOptions,
   ProfileMethodOptions,
   SendMethodOptions,
   SimulateMethodOptions,
+  UserFeeOptions,
 } from '../contract/interaction_options.js';
 import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
 import type { CallIntent, IntentInnerHash } from '../utils/authwit.js';
@@ -105,10 +105,7 @@ export abstract class BaseWallet implements Wallet {
    * @param userFeeOptions - User-provided fee options, which might be incomplete
    * @returns - Populated fee options that can be used to create a transaction execution request
    */
-  protected async getDefaultFeeOptions(
-    address: AztecAddress,
-    userFeeOptions: UserFeeOptions | SimulationUserFeeOptions | undefined,
-  ): Promise<FeeOptions> {
+  protected async getDefaultFeeOptions(address: AztecAddress, userFeeOptions?: UserFeeOptions): Promise<FeeOptions> {
     const maxFeesPerGas =
       userFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
@@ -125,10 +122,7 @@ export abstract class BaseWallet implements Wallet {
    * @param address - The address of the account requesting the fee options
    * @param userFeeOptions - User-provided fee options to use as a basis for the fully populated `FeeOptions` type.
    */
-  protected async getFeeOptionsForGasEstimation(
-    address: AztecAddress,
-    userFeeOptions: SimulationUserFeeOptions | undefined,
-  ) {
+  protected async getFeeOptionsForGasEstimation(address: AztecAddress, userFeeOptions?: UserFeeOptions) {
     const defaultFeeOptions = await this.getDefaultFeeOptions(address, userFeeOptions);
     const paymentMethod = defaultFeeOptions.paymentMethod;
     const maxFeesPerGas = defaultFeeOptions.gasSettings.maxFeesPerGas;

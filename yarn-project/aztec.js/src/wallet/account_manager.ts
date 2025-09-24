@@ -1,4 +1,3 @@
-import type { FeePaymentMethod } from '@aztec/entrypoints/interfaces';
 import { Fr } from '@aztec/foundation/fields';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import {
@@ -14,11 +13,12 @@ import { AccountWithSecretKey } from '../account/account_with_secret_key.js';
 import type { Salt } from '../account/index.js';
 import type { AccountInterface } from '../account/interface.js';
 import { Contract } from '../contract/contract.js';
-import { DeployAccountSentTx } from '../contract/deploy_account_sent_tx.js';
 import { DeployMethod, type DeployOptions } from '../contract/deploy_method.js';
 import { DefaultWaitOpts, type WaitOpts } from '../contract/sent_tx.js';
 import { AccountEntrypointMetaPaymentMethod } from '../fee/account_entrypoint_meta_payment_method.js';
 import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
+import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
+import { DeployAccountSentTx } from './deploy_account_sent_tx.js';
 import type { Wallet } from './wallet.js';
 
 /**
@@ -41,7 +41,6 @@ export type DeployAccountOptions = Pick<
 export class AccountManager {
   private constructor(
     private wallet: Wallet,
-    private pxe: PXE,
     private secretKey: Fr,
     private accountContract: AccountContract,
     private instance: ContractInstanceWithAddress,
@@ -51,7 +50,7 @@ export class AccountManager {
     public readonly salt: Salt,
   ) {}
 
-  static async create(wallet: Wallet, pxe: PXE, secretKey: Fr, accountContract: AccountContract, salt?: Salt) {
+  static async create(wallet: Wallet, secretKey: Fr, accountContract: AccountContract, salt?: Salt) {
     const { publicKeys } = await deriveKeys(secretKey);
     salt = salt !== undefined ? new Fr(salt) : Fr.random();
 
@@ -68,7 +67,7 @@ export class AccountManager {
       publicKeys,
     });
 
-    return new AccountManager(wallet, pxe, secretKey, accountContract, instance, salt);
+    return new AccountManager(wallet, secretKey, accountContract, instance, salt);
   }
 
   protected getPublicKeys() {
@@ -142,24 +141,9 @@ export class AccountManager {
    * @returns A Wallet instance.
    */
   public async register(): Promise<AccountWithSecretKey> {
-    await this.pxe.registerContract({
-      artifact: await this.accountContract.getContractArtifact(),
-      instance: this.getInstance(),
-    });
-
-    await this.pxe.registerAccount(this.secretKey, (await this.getCompleteAddress()).partialAddress);
-
     return this.getAccount();
   }
 
-  /**
-   * Returns the pre-populated ContractSetupMethods which can prepare a tx to
-   * initialize and/or publish this account's account contract (depending on the contract's design).
-   * If no wallet is provided, it uses a signerless wallet with the multi call entrypoint
-   * @param deployWallet - Wallet used for any txs that are needed to
-   * set up the account contract for use.
-   * @returns A ContractSetupMethods instance that can set up this account contract for use
-   */
   public async getDeployMethod(): Promise<DeployMethod> {
     const artifact = await this.accountContract.getContractArtifact();
 
@@ -169,10 +153,6 @@ export class AccountManager {
       // even if the account contract doesn't have an initializer function. This should not throw.
       throw new Error(`Account contract ${artifact.name} does not have an initializer function to call.`);
     }
-
-    const completeAddress = await this.getCompleteAddress();
-
-    await this.pxe.registerAccount(this.secretKey, completeAddress.partialAddress);
 
     const { constructorName, constructorArgs } = (await this.accountContract.getInitializationFunctionAndArgs()) ?? {
       constructorName: undefined,

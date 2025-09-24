@@ -1,5 +1,5 @@
 import { EncodedAppEntrypointCalls } from '@aztec/entrypoints/encoding';
-import type { AuthWitnessProvider, FeePaymentMethod } from '@aztec/entrypoints/interfaces';
+import type { AuthWitnessProvider } from '@aztec/entrypoints/interfaces';
 import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import {
   type ContractArtifact,
@@ -11,6 +11,8 @@ import {
 } from '@aztec/stdlib/abi';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import type { GasSettings } from '@aztec/stdlib/gas';
+
+import type { FeePaymentMethod } from './fee_payment_method.js';
 
 /**
  * Fee payment method that allows a contract to pay for its own deployment

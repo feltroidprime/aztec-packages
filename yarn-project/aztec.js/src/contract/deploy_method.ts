@@ -1,4 +1,3 @@
-import type { SimulationUserFeeOptions } from '@aztec/entrypoints/interfaces';
 import type { ExecutionPayload } from '@aztec/entrypoints/payload';
 import { mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
@@ -16,6 +15,7 @@ import { type Capsule, type TxProfileResult, collectOffchainEffects } from '@azt
 
 import { publishContractClass } from '../deployment/publish_class.js';
 import { publishInstance } from '../deployment/publish_instance.js';
+import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
 import type { Wallet } from '../wallet/wallet.js';
 import { BaseContractInteraction } from './base_contract_interaction.js';
 import type { Contract } from './contract.js';
@@ -24,7 +24,12 @@ import { ContractFunctionInteraction } from './contract_function_interaction.js'
 import { DeployProvenTx } from './deploy_proven_tx.js';
 import { DeploySentTx } from './deploy_sent_tx.js';
 import { getGasLimits } from './get_gas_limits.js';
-import type { ProfileMethodOptions, SendMethodOptions, SimulationReturn } from './interaction_options.js';
+import type {
+  ProfileMethodOptions,
+  SendMethodOptions,
+  SimulationReturn,
+  SimulationUserFeeOptions,
+} from './interaction_options.js';
 
 /**
  * Options for deploying a contract on the Aztec network.

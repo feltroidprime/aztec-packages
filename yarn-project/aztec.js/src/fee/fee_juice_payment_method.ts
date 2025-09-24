@@ -1,7 +1,8 @@
-import type { FeePaymentMethod } from '@aztec/entrypoints/interfaces';
 import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import { ProtocolContractAddress } from '@aztec/protocol-contracts';
 import type { AztecAddress } from '@aztec/stdlib/aztec-address';
+
+import type { FeePaymentMethod } from './fee_payment_method.js';
 
 // docs:start:fee_juice_method
 /**

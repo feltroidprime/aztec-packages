@@ -15,7 +15,7 @@ import {
   lookupValidity,
 } from '@aztec/aztec.js';
 import { DefaultMultiCallEntrypoint } from '@aztec/entrypoints/multicall';
-import type { ExecutionPayload } from '@aztec/entrypoints/payload';
+import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fq, Fr } from '@aztec/foundation/fields';
 import { AuthWitness } from '@aztec/stdlib/auth-witness';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
@@ -89,13 +89,16 @@ export abstract class BaseTestWallet extends BaseWallet {
   async createAccount(accountData: AccountData): Promise<AccountManager> {
     const accountManager = await AccountManager.create(
       this,
-      this.pxe,
       accountData.secret,
       accountData.contract,
       accountData.salt,
     );
 
-    await accountManager.register();
+    const instance = await accountManager.getInstance();
+    const artifact = await accountData.contract.getContractArtifact();
+
+    await this.pxe.registerContract({ artifact, instance });
+    await this.pxe.registerAccount(accountData.secret, (await accountManager.getCompleteAddress()).partialAddress);
 
     this.accounts.set(accountManager.getAddress().toString(), await accountManager.getAccount());
 
@@ -170,20 +173,22 @@ export abstract class BaseTestWallet extends BaseWallet {
     executionPayload: ExecutionPayload,
     opts: SimulateMethodOptions,
   ): Promise<TxSimulationResult> {
-    if (this.simulatedSimulations && opts.fee?.estimateGas) {
-      throw new Error(
-        'Simulated simulations potentially skews gas measurements, please disable this feature to estimate gas',
-      );
-    }
     if (!this.simulatedSimulations) {
       return super.simulateTx(executionPayload, opts);
     } else {
-      const executionOptions = { txNonce: Fr.random(), cancellable: false };
-      const { account: fromAccount, instance, artifact } = await this.getFakeAccountDataFor(opts.from);
       const feeOptions = opts.fee?.estimateGas
         ? await this.getFeeOptionsForGasEstimation(opts.from, opts.fee)
         : await this.getDefaultFeeOptions(opts.from, opts.fee);
-      const txRequest = await fromAccount.createTxExecutionRequest(executionPayload, feeOptions, executionOptions);
+      const isFeePayer = opts.from.equals(await feeOptions.paymentMethod.getFeePayer());
+      const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
+      const { account: fromAccount, instance, artifact } = await this.getFakeAccountDataFor(opts.from);
+      const feeExecutionPayload = await feeOptions.paymentMethod.getExecutionPayload(feeOptions.gasSettings);
+      const combinedExecutionPayload = mergeExecutionPayloads([feeExecutionPayload, executionPayload]);
+      const txRequest = await fromAccount.createTxExecutionRequest(
+        combinedExecutionPayload,
+        feeOptions.gasSettings,
+        executionOptions,
+      );
       const contractOverrides = {
         [opts.from.toString()]: { instance, artifact },
       };

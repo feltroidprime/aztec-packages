@@ -3,8 +3,8 @@ import type { AztecNode } from '@aztec/stdlib/interfaces/client';
 import type { TxHash, TxReceipt } from '@aztec/stdlib/tx';
 
 import type { Account } from '../account/account.js';
-import type { Wallet } from '../wallet/wallet.js';
-import { DefaultWaitOpts, SentTx, type WaitOpts } from './sent_tx.js';
+import { DefaultWaitOpts, SentTx, type WaitOpts } from '../contract/sent_tx.js';
+import type { Wallet } from './wallet.js';
 
 /** Extends a transaction receipt with a wallet instance for the newly deployed contract. */
 export type DeployAccountTxReceipt = FieldsOf<TxReceipt> & {
