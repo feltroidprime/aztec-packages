@@ -65,7 +65,6 @@ TEST_F(CalldataHashingTest, SimpleHash)
     EXPECT_THAT(calldata_events.dump_events(),
                 AllOf(SizeIs(1),
                       ElementsAre(AllOf(Field(&CalldataEvent::context_id, 1),
-                                        // Field(&CalldataEvent::output_hash, output_hash),
                                         Field(&CalldataEvent::calldata_size, 100),
                                         Field(&CalldataEvent::calldata, SizeIs(100))))));
 }
@@ -83,7 +82,6 @@ TEST_F(CalldataHashingTest, Hash)
     EXPECT_THAT(calldata_events.dump_events(),
                 AllOf(SizeIs(1),
                       ElementsAre(AllOf(Field(&CalldataEvent::context_id, 1),
-                                        // Field(&CalldataEvent::output_hash, hash),
                                         Field(&CalldataEvent::calldata_size, 500),
                                         Field(&CalldataEvent::calldata, calldata)))));
 }

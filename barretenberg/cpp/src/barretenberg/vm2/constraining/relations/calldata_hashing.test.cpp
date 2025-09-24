@@ -86,7 +86,6 @@ class CalldataHashingConstrainingTestTraceHelper : public CalldataHashingConstra
                 .context_id = context_id,
                 .calldata_size = static_cast<uint32_t>(all_calldata_fields[j].size()),
                 .calldata = all_calldata_fields[j],
-                //    .output_hash = hash
             });
             auto padding_amount = (3 - (calldata_fields.size() % 3)) % 3;
             auto num_rounds = (calldata_fields.size() + padding_amount) / 3;
@@ -107,7 +106,7 @@ class CalldataHashingConstrainingTestTraceHelper : public CalldataHashingConstra
                         { C::calldata_hashing_input_0_, calldata_field_at(index) },
                         { C::calldata_hashing_input_1_, calldata_field_at(index + 1) },
                         { C::calldata_hashing_input_2_, calldata_field_at(index + 2) },
-                        { C::calldata_hashing_output_hash, hash }, // TODO(MW): Check the 0 case
+                        { C::calldata_hashing_output_hash, hash },
                         { C::calldata_hashing_sel_not_padding_1, (num_rounds == 1) && (padding_amount == 2) ? 0 : 1 },
                         { C::calldata_hashing_sel_not_padding_2, (num_rounds == 1) && (padding_amount > 0) ? 0 : 1 },
                         { C::calldata_hashing_latch, (num_rounds == 1) ? 1 : 0 },

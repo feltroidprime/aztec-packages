@@ -11,7 +11,6 @@ struct CalldataEvent {
     uint32_t context_id;
     uint32_t calldata_size;
     std::vector<FF> calldata;
-    // FF output_hash; // TODO(MW): removed to match bytecode hashing event
 };
 
 } // namespace bb::avm2::simulation
