@@ -19,6 +19,7 @@ import { Timer } from '@aztec/foundation/timer';
 import { AMMContract } from '@aztec/noir-contracts.js/AMM';
 import { PrivateTokenContract } from '@aztec/noir-contracts.js/PrivateToken';
 import { TokenContract } from '@aztec/noir-contracts.js/Token';
+import { GasSettings } from '@aztec/stdlib/gas';
 import type { AztecNode, AztecNodeAdmin } from '@aztec/stdlib/interfaces/client';
 import { deriveSigningKey } from '@aztec/stdlib/keys';
 import { TestWallet } from '@aztec/test-wallet';
@@ -105,7 +106,6 @@ export class BotFactory {
     if (isInit) {
       this.log.info(`Account at ${accountManager.getAddress().toString()} already initialized`);
       const timer = new Timer();
-      await accountManager.register();
       const address = accountManager.getAddress();
       this.log.info(`Account at ${address} registered. duration=${timer.ms()}`);
       await this.store.deleteBridgeClaim(address);
@@ -118,7 +118,10 @@ export class BotFactory {
 
       // docs:start:claim_and_deploy
       const paymentMethod = new FeeJuicePaymentMethodWithClaim(accountManager.getAddress(), claim);
-      const sentTx = accountManager.deploy({ fee: { paymentMethod } });
+      const deployMethod = await accountManager.getDeployMethod();
+      const maxFeesPerGas = (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.config.baseFeePadding);
+      const gasSettings = GasSettings.default({ maxFeesPerGas });
+      const sentTx = deployMethod.send({ from: AztecAddress.ZERO, fee: { gasSettings, paymentMethod } });
       const txHash = await sentTx.getTxHash();
       // docs:end:claim_and_deploy
       this.log.info(`Sent tx for account deployment with hash ${txHash.toString()}`);

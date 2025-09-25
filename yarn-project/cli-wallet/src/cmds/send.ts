@@ -6,9 +6,10 @@ import { GasSettings } from '@aztec/stdlib/gas';
 import { DEFAULT_TX_TIMEOUT_S } from '../utils/cli_wallet_and_node_wrapper.js';
 import { CLIFeeArgs } from '../utils/options/fees.js';
 import { printProfileResult } from '../utils/profiling.js';
+import type { CLIWallet } from '../utils/wallet.js';
 
 export async function send(
-  wallet: Wallet,
+  wallet: CLIWallet,
   from: AztecAddress,
   functionName: string,
   functionArgsIn: any[],
@@ -28,9 +29,10 @@ export async function send(
 
   const txNonce = Fr.random();
 
-  const userFeeOptions = await feeOpts.toUserFeeOptions(wallet, from);
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, from);
+  wallet.setFeePaymentMethod(paymentMethod);
   const sendOptions: SendMethodOptions = {
-    fee: userFeeOptions,
+    fee: { gasSettings },
     from,
     authWitnesses,
   };
@@ -66,7 +68,7 @@ export async function send(
   } else {
     log('Transaction pending. Check status with check-tx');
   }
-  const gasSettings = GasSettings.from({
+  const finalGasSettings = GasSettings.from({
     ...provenTx.data.constants.txContext.gasSettings,
     ...estimatedGas,
   });
@@ -74,6 +76,6 @@ export async function send(
     txHash,
     txNonce,
     cancellable,
-    gasSettings,
+    gasSettings: finalGasSettings,
   };
 }

@@ -1,6 +1,7 @@
 import type { InitialAccountData } from '@aztec/accounts/testing';
 import { getInitialTestAccountsData } from '@aztec/accounts/testing/lazy';
-import type { AztecAddress, WaitOpts } from '@aztec/aztec.js';
+import { AztecAddress, type AztecNode, FeeJuicePaymentMethod, type WaitOpts } from '@aztec/aztec.js';
+import { GasSettings } from '@aztec/stdlib/gas';
 
 import type { BaseTestWallet } from './wallet/test_wallet.js';
 
@@ -10,6 +11,7 @@ import type { BaseTestWallet } from './wallet/test_wallet.js';
  */
 export async function deployFundedSchnorrAccounts(
   wallet: BaseTestWallet,
+  aztecNode: AztecNode,
   accountsData: InitialAccountData[],
   waitOptions?: WaitOpts,
 ) {
@@ -18,8 +20,17 @@ export async function deployFundedSchnorrAccounts(
   for (let i = 0; i < accountsData.length; i++) {
     const { secret, salt, signingKey } = accountsData[i];
     const accountManager = await wallet.createSchnorrAccount(secret, salt, signingKey);
-    await accountManager
-      .deploy({
+    const deployMethod = await accountManager.getDeployMethod();
+    const baseFeePadding = 0.5;
+    const maxFeesPerGas = (await aztecNode.getCurrentBaseFees()).mul(1 + baseFeePadding);
+    const gasSettings = GasSettings.default({ maxFeesPerGas });
+    await deployMethod
+      .send({
+        from: AztecAddress.ZERO,
+        fee: {
+          gasSettings,
+          paymentMethod: new FeeJuicePaymentMethod(accountManager.getAddress()),
+        },
         skipClassPublication: i !== 0, // Publish the contract class at most once.
       })
       .wait(waitOptions);

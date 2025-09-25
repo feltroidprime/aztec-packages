@@ -73,7 +73,6 @@ export class PrivateFeePaymentMethod implements FeePaymentMethod {
         .simulateTx(executionPayload, {
           from: AztecAddress.ZERO,
           skipFeeEnforcement: true,
-          fee: { paymentMethod: new FeeJuicePaymentMethod(AztecAddress.ZERO) },
         })
         .then(simulationResult => {
           const rawReturnValues = simulationResult.getPrivateReturnValues().nested[0].values;

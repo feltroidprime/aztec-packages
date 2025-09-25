@@ -11,7 +11,7 @@ import {
   getContractInstanceFromInstantiationParams,
 } from '@aztec/stdlib/contract';
 import type { PublicKeys } from '@aztec/stdlib/keys';
-import { type Capsule, type TxProfileResult, collectOffchainEffects } from '@aztec/stdlib/tx';
+import { type Capsule, type TxProfileResult, TxProvingResult, collectOffchainEffects } from '@aztec/stdlib/tx';
 
 import { publishContractClass } from '../deployment/publish_class.js';
 import { publishInstance } from '../deployment/publish_instance.js';
@@ -56,7 +56,7 @@ export type RequestDeployMethodOptions = RequestMethodOptions & {
 /**
  * Extends the deployment options with the required parameters to send the transaction
  */
-export type DeployOptions = RequestDeployMethodOptions & {
+export type DeployOptions = Omit<RequestDeployMethodOptions, 'deployer'> & {
   /**
    * Set to true to *not* include the sender in the address computation. This option
    * is mutually exclusive with "deployer"
@@ -106,8 +106,8 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
   constructor(
     private publicKeys: PublicKeys,
     wallet: Wallet,
-    private artifact: ContractArtifact,
-    private postDeployCtor: (address: AztecAddress, wallet: Wallet) => Promise<TContract>,
+    protected artifact: ContractArtifact,
+    protected postDeployCtor: (address: AztecAddress, wallet: Wallet) => Promise<TContract>,
     private args: any[] = [],
     constructorNameOrArtifact?: string | FunctionArtifact,
     authWitnesses: AuthWitness[] = [],
@@ -153,7 +153,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @returns An object containing the function return value and profile result.
    */
   public async profile(options: DeployOptions & ProfileMethodOptions): Promise<TxProfileResult> {
-    const executionPayload = await this.request(options);
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
     return await this.wallet.profileTx(executionPayload, options);
   }
 
@@ -161,7 +161,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * Adds this contract to the PXE and returns the Contract object.
    * @param options - Deployment options.
    */
-  public async register(options?: DeployOptions): Promise<TContract> {
+  public async register(options?: RequestDeployMethodOptions): Promise<TContract> {
     const instance = await this.getInstance(options);
     await this.wallet.registerContract(instance, this.artifact);
     return this.postDeployCtor(instance.address, this.wallet);
@@ -247,9 +247,6 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    */
   public override send(options: DeployOptions): DeploySentTx<TContract> {
     const sendTx = async () => {
-      if (!options.universalDeploy) {
-        options.deployer = options.from;
-      }
       return super.send(options).getTxHash();
     };
     this.log.debug(`Sent deployment tx of ${this.artifact.name} contract`);
@@ -275,15 +272,24 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     return this.instance;
   }
 
+  private convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployMethodOptions {
+    return {
+      ...options,
+      deployer: !options?.universalDeploy ? options.from : undefined,
+    };
+  }
+
+  override async proveInternal(options: DeployOptions): Promise<TxProvingResult> {
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
+    return await this.wallet.proveTx(executionPayload, options);
+  }
+
   /**
    * Prove the request.
    * @param options - initialization and publication options.
    * @returns The proven tx.
    */
   public override async prove(options: DeployOptions): Promise<DeployProvenTx<TContract>> {
-    if (!options.universalDeploy) {
-      options.deployer = options.from;
-    }
     const txProvingResult = await this.proveInternal(options);
     return await DeployProvenTx.fromProvingResult(
       this.wallet,
@@ -302,10 +308,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * estimations (if requested via options), execution statistics and emitted offchain effects
    */
   public async simulate(options: SimulateDeployOptions): Promise<SimulationReturn<true>> {
-    const executionPayload = await this.request(options);
-    if (!options.universalDeploy) {
-      options.deployer = options.from;
-    }
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
     const simulatedTx = await this.wallet.simulateTx(executionPayload, options);
 
     const { gasLimits, teardownGasLimits } = getGasLimits(simulatedTx, options.fee?.estimatedGasPadding);

@@ -4,7 +4,7 @@ import {
   GAS_ESTIMATION_TEARDOWN_DA_GAS_LIMIT,
   GAS_ESTIMATION_TEARDOWN_L2_GAS_LIMIT,
 } from '@aztec/constants';
-import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
+import { ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
 import { createLogger } from '@aztec/foundation/log';
 import type { ContractArtifact } from '@aztec/stdlib/abi';
@@ -83,11 +83,14 @@ export abstract class BaseWallet implements Wallet {
     from: AztecAddress,
     feeOptions: FeeOptions,
   ): Promise<TxExecutionRequest> {
-    const isFeePayer = from.equals(await feeOptions.paymentMethod.getFeePayer());
+    const isFeePayer = feeOptions.paymentMethod ? from.equals(await feeOptions.paymentMethod.getFeePayer()) : false;
     const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
     const fromAccount = await this.getAccountFromAddress(from);
-    const feeExecutionPayload = await feeOptions.paymentMethod.getExecutionPayload(feeOptions.gasSettings);
-    const combinedExecutionPayload = mergeExecutionPayloads([feeExecutionPayload, executionPayload]);
+    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
+    const combinedExecutionPayload = mergeExecutionPayloads([
+      feeExecutionPayload ?? ExecutionPayload.empty(),
+      executionPayload,
+    ]);
     return fromAccount.createTxExecutionRequest(combinedExecutionPayload, feeOptions.gasSettings, executionOptions);
   }
 
@@ -110,7 +113,7 @@ export abstract class BaseWallet implements Wallet {
     const maxFeesPerGas =
       userFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
-    const paymentMethod = userFeeOptions?.paymentMethod ?? new FeeJuicePaymentMethod(address);
+    const paymentMethod = !userFeeOptions?.includesPaymentMethod ? new FeeJuicePaymentMethod(address) : undefined;
     const gasSettings: GasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
     this.log.debug(`Using L2 gas settings`, gasSettings);
     return { gasSettings, paymentMethod };

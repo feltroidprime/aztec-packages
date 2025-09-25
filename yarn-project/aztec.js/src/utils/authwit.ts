@@ -270,7 +270,7 @@ export class SetPublicAuthwitContractInteraction extends ContractFunctionInterac
   ): Promise<SimulationReturn<T['includeMetadata']>>;
   // eslint-disable-next-line jsdoc/require-jsdoc
   public override simulate(
-    options: Omit<SimulateMethodOptions, 'from'>,
+    options: Omit<SimulateMethodOptions, 'from'> = {},
   ): Promise<SimulationReturn<typeof options.includeMetadata>> {
     return super.simulate({ ...options, from: this.from });
   }
@@ -281,7 +281,9 @@ export class SetPublicAuthwitContractInteraction extends ContractFunctionInterac
    * @param options - Same options as `simulate`, plus profiling method
    * @returns An object containing the function return value and profile result.
    */
-  public override profile(options: Omit<ProfileMethodOptions, 'from'>): Promise<TxProfileResult> {
+  public override profile(
+    options: Omit<ProfileMethodOptions, 'from'> = { profileMode: 'gates' },
+  ): Promise<TxProfileResult> {
     return super.profile({ ...options, from: this.from });
   }
 
@@ -291,7 +293,7 @@ export class SetPublicAuthwitContractInteraction extends ContractFunctionInterac
    * @param options - An optional object containing 'fee' options information
    * @returns A SentTx instance for tracking the transaction status and information.
    */
-  public override send(options: Omit<SendMethodOptions, 'from'>): SentTx {
+  public override send(options: Omit<SendMethodOptions, 'from'> = {}): SentTx {
     return super.send({ ...options, from: this.from });
   }
 

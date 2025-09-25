@@ -11,7 +11,7 @@ import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
  */
 export type FeeOptions = {
   /** The fee payment method to use */
-  paymentMethod: FeePaymentMethod;
+  paymentMethod?: FeePaymentMethod;
   /** The gas settings */
   gasSettings: GasSettings;
 };
@@ -19,8 +19,8 @@ export type FeeOptions = {
 // docs:start:user_fee_options
 /** Fee options as set by a user. */
 export type UserFeeOptions = {
-  /** The fee payment method to use */
-  paymentMethod?: FeePaymentMethod;
+  /** Informs the wallet that the crafted tx already contains the necessary calls to pay for its fee */
+  includesPaymentMethod?: boolean;
   /** The gas settings */
   gasSettings?: Partial<FieldsOf<GasSettings>>;
 };

@@ -4,6 +4,11 @@ export {
   BaseWallet,
   type Wallet,
   AccountManager,
-  type DeployAccountOptions,
   WalletSchema,
 } from '../wallet/index.js';
+
+export {
+  type EmbeddedFeePaymentMethodOptions,
+  type DeployAccountMethodOptions,
+  DeployAccountMethod,
+} from '../wallet/deploy_account_method.js';

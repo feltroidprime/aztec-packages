@@ -8,9 +8,10 @@ import path from 'path';
 
 import type { CLIFeeArgs } from '../utils/options/fees.js';
 import { printProfileResult } from '../utils/profiling.js';
+import type { CLIWallet } from '../utils/wallet.js';
 
 export async function profile(
-  wallet: Wallet,
+  wallet: CLIWallet,
   from: AztecAddress,
   functionName: string,
   functionArgsIn: any[],
@@ -26,8 +27,10 @@ export async function profile(
   const contract = await Contract.at(contractAddress, contractArtifact, wallet);
   const call = contract.methods[functionName](...functionArgs);
 
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, from);
+  wallet.setFeePaymentMethod(paymentMethod);
   const result = await call.profile({
-    fee: await feeOpts.toUserFeeOptions(wallet, from),
+    fee: { gasSettings },
     from,
     profileMode: 'full',
     authWitnesses,

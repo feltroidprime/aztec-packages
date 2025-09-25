@@ -7,9 +7,10 @@ import { format } from 'util';
 import { printAuthorizations } from '../utils/authorizations.js';
 import type { CLIFeeArgs } from '../utils/options/fees.js';
 import { printProfileResult } from '../utils/profiling.js';
+import type { CLIWallet } from '../utils/wallet.js';
 
 export async function simulate(
-  wallet: Wallet,
+  wallet: CLIWallet,
   from: AztecAddress,
   functionName: string,
   functionArgsIn: any[],
@@ -24,9 +25,10 @@ export async function simulate(
 
   const contract = await Contract.at(contractAddress, contractArtifact, wallet);
   const call = contract.methods[functionName](...functionArgs);
-  const userFeeOptions = await feeOpts.toUserFeeOptions(wallet, from);
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, from);
+  wallet.setFeePaymentMethod(paymentMethod);
   const simulationResult = await call.simulate({
-    fee: userFeeOptions,
+    fee: { gasSettings },
     from,
     authWitnesses,
     includeMetadata: true,

@@ -1,12 +1,9 @@
 import { Fr } from '@aztec/foundation/fields';
-import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import {
   CompleteAddress,
   type ContractInstanceWithAddress,
   getContractInstanceFromInstantiationParams,
 } from '@aztec/stdlib/contract';
-import { GasSettings } from '@aztec/stdlib/gas';
-import type { PXE } from '@aztec/stdlib/interfaces/client';
 import { deriveKeys } from '@aztec/stdlib/keys';
 
 import type { AccountContract } from '../account/account_contract.js';
@@ -14,25 +11,8 @@ import { AccountWithSecretKey } from '../account/account_with_secret_key.js';
 import type { Salt } from '../account/index.js';
 import type { AccountInterface } from '../account/interface.js';
 import { Contract } from '../contract/contract.js';
-import { ContractInteractionWithFee } from '../contract/contract_interaction_with_fee.js';
-import { DeployMethod, type DeployOptions, type RequestDeployMethodOptions } from '../contract/deploy_method.js';
-import { AccountEntrypointMetaPaymentMethod } from '../fee/account_entrypoint_meta_payment_method.js';
-import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
-import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
+import { DeployAccountMethod } from './deploy_account_method.js';
 import type { Wallet } from './wallet.js';
-
-/**
- * Options to deploy an account contract.
- */
-export type DeployAccountOptions = Pick<
-  DeployOptions,
-  'fee' | 'skipClassPublication' | 'skipInstancePublication' | 'skipInitialization'
-> & {
-  /**
-   * Account used for any txs to initialize and/or publish the account contract. Must be funded in order to pay for the fee.
-   */
-  deployAccount?: AztecAddress;
-};
 
 /**
  * Manages a user account. Provides methods for calculating the account's address, deploying the account contract,
@@ -133,7 +113,7 @@ export class AccountManager {
     return this.accountContract;
   }
 
-  private async getDeployMethodWithoutBundledFeePayment(): Promise<DeployMethod> {
+  public async getDeployMethod(): Promise<DeployAccountMethod> {
     const artifact = await this.accountContract.getContractArtifact();
 
     if (!(await this.hasInitializer())) {
@@ -148,82 +128,15 @@ export class AccountManager {
       constructorArgs: undefined,
     };
 
-    return new DeployMethod(
+    return new DeployAccountMethod(
       this.getPublicKeys(),
       this.wallet,
       artifact,
       address => Contract.at(address, artifact, this.wallet),
+      new Fr(this.salt),
       constructorArgs,
       constructorName,
     );
-  }
-
-  /**
-   * Returns a FeePaymentMethod that routes the original one provided as an argument
-   * through the account's entrypoint. This allows an account contract to pay
-   * for its own deployment and initialization.
-   *
-   * For more details on how the fee payment routing works see documentation of AccountEntrypointMetaPaymentMethod class.
-   *
-   * @param originalPaymentMethod - originalPaymentMethod The original payment method to be wrapped.
-   * @returns A FeePaymentMethod that routes the original one through the account's entrypoint (AccountEntrypointMetaPaymentMethod)
-   */
-  private async getSelfFeePaymentMethod(originalPaymentMethod?: FeePaymentMethod) {
-    const artifact = await this.accountContract.getContractArtifact();
-    const account = await this.getAccount();
-    const address = account.getAddress();
-    return new AccountEntrypointMetaPaymentMethod(
-      artifact,
-      account,
-      'entrypoint',
-      address,
-      originalPaymentMethod ?? new FeeJuicePaymentMethod(address),
-    );
-  }
-
-  /**
-   * Submits a tx to initialize and/or publish this account's account contract
-   * (depending on the contract's design).
-   * Doesn't necessarily publish the class nor publish the instance.
-   * Uses the salt provided in the constructor or a randomly generated one.
-   * Adds the account to the PXE Service first.
-   * @param opts - Fee options to be used for the deployment.
-   * @returns A SentTx object that can be waited to get the associated Wallet.
-   */
-  public async getDeployMethod(
-    opts?: DeployAccountOptions,
-    feePaymentMethod?: FeePaymentMethod,
-  ): Promise<DeployMethod | ContractInteractionWithFee> {
-    const deployMethod = await this.getDeployMethodWithoutBundledFeePayment();
-    const optionsWithDefaults: RequestDeployMethodOptions = {
-      deployer: opts?.deployAccount ?? AztecAddress.ZERO,
-      contractAddressSalt: new Fr(this.salt),
-      skipClassPublication: opts?.skipClassPublication ?? true,
-      skipInstancePublication: opts?.skipInstancePublication ?? true,
-      skipInitialization: opts?.skipInitialization ?? false,
-    };
-    if (!opts?.deployAccount) {
-      if (!feePaymentMethod) {
-        throw new Error('Either opts.deployAccount or feePaymentMethod must be set');
-      }
-      if (
-        !opts?.fee?.gasSettings ||
-        !Object.keys(opts.fee.gasSettings).some(
-          key => opts.fee?.gasSettings?.[key as keyof typeof opts.fee.gasSettings] === undefined,
-        )
-      ) {
-        throw new Error('In order to perform a self-deployment, opts.fee.gasSettings must be set');
-      }
-      const wrappedPaymentMethod = await this.getSelfFeePaymentMethod(feePaymentMethod);
-      return new ContractInteractionWithFee(
-        this.wallet,
-        [await deployMethod.request(optionsWithDefaults)],
-        wrappedPaymentMethod,
-        opts.fee.gasSettings as GasSettings,
-        'append',
-      );
-    }
-    return deployMethod;
   }
 
   /**

@@ -1,5 +1,10 @@
-import type { FeePaymentMethod, FieldsOf, Wallet } from '@aztec/aztec.js';
-import type { FeeOptions, UserFeeOptions } from '@aztec/entrypoints/interfaces';
+import {
+  type FeeOptions,
+  type FeePaymentMethod,
+  type FieldsOf,
+  ProtocolContractAddress,
+  type Wallet,
+} from '@aztec/aztec.js';
 import { Fr } from '@aztec/foundation/fields';
 import type { LogFn } from '@aztec/foundation/log';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
@@ -10,13 +15,20 @@ import { Option } from 'commander';
 import type { WalletDB } from '../../storage/wallet_db.js';
 import { aliasedAddressParser } from './options.js';
 
+export const SELF_DEPLOYMENT_BASE_FEE_PADDING = 0.5;
+
 export type RawCliFeeArgs = {
   estimateGasOnly: boolean;
   gasLimits?: string;
   payment?: string;
   maxFeesPerGas?: string;
   maxPriorityFeesPerGas?: string;
-  estimateGas?: boolean;
+};
+
+export type WalletFeeOptions = {
+  paymentMethod: FeePaymentMethod;
+  gasSettings?: Partial<FieldsOf<GasSettings>>;
+  feePayer: AztecAddress;
 };
 
 type OptionParams = {
@@ -73,10 +85,6 @@ function getFeePaymentMethodParams(allowCustomFeePayer: boolean): OptionParams {
       type: 'bigint',
       description: 'The index of the claim in the l1toL2Message tree.',
     },
-    feeRecipient: {
-      type: 'string',
-      description: 'Recipient of the fee.',
-    },
   };
 }
 
@@ -94,7 +102,6 @@ function getFeeOptions(allowCustomFeePayer: boolean = false) {
       '--max-priority-fees-per-gas <da=0,l2=0>',
       'Maximum priority fees per gas unit for DA and L2 computation.',
     ),
-    new Option('--estimate-gas', 'Whether to automatically estimate gas limits for the tx.'),
     new Option('--estimate-gas-only', 'Only report gas estimation for the tx, do not send it.'),
   ];
 }
@@ -115,7 +122,7 @@ export function parsePaymentMethod(
   allowCustomFeePayer: boolean,
   log: LogFn,
   db?: WalletDB,
-): (wallet: Wallet, sender: AztecAddress) => Promise<FeePaymentMethod> {
+): (wallet: Wallet, from: AztecAddress) => Promise<FeePaymentMethod> {
   const parsed = payment.split(',').reduce(
     (acc, item) => {
       const [dimension, value] = item.split('=');
@@ -139,7 +146,7 @@ export function parsePaymentMethod(
     return AztecAddress.fromString(parsed.asset);
   };
 
-  return async (wallet: Wallet, sender: AztecAddress) => {
+  return async (wallet: Wallet, from: AztecAddress) => {
     switch (parsed.method) {
       case 'fee_juice': {
         if (parsed.claim || (parsed.claimSecret && parsed.claimAmount && parsed.messageLeafIndex)) {
@@ -149,13 +156,13 @@ export function parsePaymentMethod(
               amount: claimAmount,
               secret: claimSecret,
               leafIndex: messageLeafIndex,
-            } = await db.popBridgedFeeJuice(sender, log));
+            } = await db.popBridgedFeeJuice(from, log));
           } else {
             ({ claimAmount, claimSecret, messageLeafIndex } = parsed);
           }
           log(`Using Fee Juice for fee payments with claim for ${claimAmount} tokens`);
           const { FeeJuicePaymentMethodWithClaim } = await import('@aztec/aztec.js/fee');
-          return new FeeJuicePaymentMethodWithClaim(sender, {
+          return new FeeJuicePaymentMethodWithClaim(from, {
             claimAmount: (typeof claimAmount === 'string'
               ? Fr.fromHexString(claimAmount)
               : new Fr(claimAmount)
@@ -167,7 +174,7 @@ export function parsePaymentMethod(
           log(`Using Fee Juice for fee payment`);
           const { FeeJuicePaymentMethod } = await import('@aztec/aztec.js/fee');
           const feePayer =
-            parsed.feePayer && allowCustomFeePayer ? aliasedAddressParser('accounts', parsed.feePayer, db) : sender;
+            parsed.feePayer && allowCustomFeePayer ? aliasedAddressParser('accounts', parsed.feePayer, db) : from;
           return new FeeJuicePaymentMethod(feePayer);
         }
       }
@@ -176,14 +183,14 @@ export function parsePaymentMethod(
         const asset = getAsset();
         log(`Using public fee payment with asset ${asset} via paymaster ${fpc}`);
         const { PublicFeePaymentMethod } = await import('@aztec/aztec.js/fee');
-        return new PublicFeePaymentMethod(fpc, sender, wallet);
+        return new PublicFeePaymentMethod(fpc, from, wallet);
       }
       case 'fpc-private': {
         const fpc = getFpc();
         const asset = getAsset();
         log(`Using private fee payment with asset ${asset} via paymaster ${fpc}`);
         const { PrivateFeePaymentMethod } = await import('@aztec/aztec.js/fee');
-        return new PrivateFeePaymentMethod(fpc, sender, wallet);
+        return new PrivateFeePaymentMethod(fpc, from, wallet);
       }
       case 'fpc-sponsored': {
         const sponsor = getFpc();
@@ -244,15 +251,28 @@ export function parseGasFees(gasFees: string): GasFees {
 export class CLIFeeArgs {
   constructor(
     public estimateOnly: boolean,
-    private paymentMethod: (wallet: Wallet, sender: AztecAddress) => Promise<FeePaymentMethod>,
+    private paymentMethod: (wallet: Wallet, feePayer: AztecAddress) => Promise<FeePaymentMethod>,
     private gasSettings: Partial<FieldsOf<GasSettings>>,
-    private estimateGas: boolean,
   ) {}
 
-  async toUserFeeOptions(wallet: Wallet, sender: AztecAddress): Promise<UserFeeOptions> {
+  async toWalletFeeOptions(wallet: Wallet, from: AztecAddress): Promise<WalletFeeOptions> {
+    const paymentMethod = await this.paymentMethod(wallet, from);
+    let feePayer = await paymentMethod?.getFeePayer();
+    let paymentAsset;
+    try {
+      paymentAsset = await paymentMethod?.getAsset();
+      // eslint-disable-next-line no-empty
+    } catch {}
+    // If someone else is paying the fee, set them as feePayer of the fee
+    // What we're trying to identify here is that the fee payment method is
+    // FeeJuicePaymentMethod(anAddressThatsNotTheAccountPerformingTheInteraction)
+    // We cannot directly use feePayer, since in the case of an FPC, that's the FPC itself
+    const feePayerIsNotFrom = paymentAsset?.equals(ProtocolContractAddress.FeeJuice) && !from.equals(feePayer);
+    feePayer = feePayerIsNotFrom ? feePayer : from;
     return {
-      paymentMethod: await this.paymentMethod(wallet, sender),
+      paymentMethod,
       gasSettings: this.gasSettings,
+      feePayer,
     };
   }
 
@@ -274,7 +294,6 @@ export class CLIFeeArgs {
       !!args.estimateGasOnly,
       parsePaymentMethod(args.payment ?? 'method=fee_juice', allowCustomFeePayer, log, db),
       parseGasSettings(args),
-      !!args.estimateGas,
     );
   }
 }

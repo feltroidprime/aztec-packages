@@ -1,5 +1,4 @@
 import { EncodedAppEntrypointCalls } from '@aztec/entrypoints/encoding';
-import type { AuthWitnessProvider } from '@aztec/entrypoints/interfaces';
 import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import {
   type ContractArtifact,
@@ -12,6 +11,7 @@ import {
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import type { GasSettings } from '@aztec/stdlib/gas';
 
+import type { Wallet } from '../wallet/index.js';
 import type { FeePaymentMethod } from './fee_payment_method.js';
 
 /**
@@ -30,8 +30,8 @@ import type { FeePaymentMethod } from './fee_payment_method.js';
  */
 export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
   constructor(
+    private wallet: Wallet,
     private artifact: ContractArtifact,
-    private authWitnessProvider: AuthWitnessProvider,
     private feePaymentNameOrArtifact: string | FunctionArtifact,
     private accountAddress: AztecAddress,
     private paymentMethod: FeePaymentMethod,
@@ -68,7 +68,7 @@ export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
     );
 
     // Compute the authwitness required to verify the combined payload
-    const payloadAuthWitness = await this.authWitnessProvider.createAuthWit(await feeEncodedCalls.hash());
+    const payloadAuthWitness = await this.wallet.createAuthWit(this.accountAddress, await feeEncodedCalls.hash());
 
     return new ExecutionPayload(
       [entrypointCall],

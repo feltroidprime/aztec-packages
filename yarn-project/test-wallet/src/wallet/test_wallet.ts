@@ -6,20 +6,25 @@ import {
   type CallIntent,
   type ContractArtifact,
   type ContractFunctionInteractionCallIntent,
+  FeeJuicePaymentMethod,
+  type FeeOptions,
+  type FeePaymentMethod,
   type IntentInnerHash,
   type PXE,
   SetPublicAuthwitContractInteraction,
   SignerlessAccount,
   type SimulateMethodOptions,
+  type UserFeeOptions,
   getMessageHashFromIntent,
   lookupValidity,
 } from '@aztec/aztec.js';
 import { DefaultMultiCallEntrypoint } from '@aztec/entrypoints/multicall';
-import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
+import { ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fq, Fr } from '@aztec/foundation/fields';
 import { AuthWitness } from '@aztec/stdlib/auth-witness';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import type { CompleteAddress, ContractInstanceWithAddress, PartialAddress } from '@aztec/stdlib/contract';
+import { GasSettings } from '@aztec/stdlib/gas';
 import type { PXEInfo } from '@aztec/stdlib/interfaces/client';
 import type { NotesFilter, UniqueNote } from '@aztec/stdlib/note';
 import type { TxSimulationResult } from '@aztec/stdlib/tx';
@@ -51,6 +56,7 @@ export abstract class BaseTestWallet extends BaseWallet {
   protected accounts: Map<string, Account> = new Map();
 
   private simulatedSimulations = false;
+  private feePaymentMethod?: FeePaymentMethod;
 
   enableSimulatedSimulations() {
     this.simulatedSimulations = true;
@@ -62,6 +68,22 @@ export abstract class BaseTestWallet extends BaseWallet {
 
   setBaseFeePadding(value?: number) {
     this.baseFeePadding = value ?? 0.5;
+  }
+
+  setFeePaymentMethod(feePaymentMethod: FeePaymentMethod) {
+    this.feePaymentMethod = feePaymentMethod;
+  }
+
+  override async getDefaultFeeOptions(address: AztecAddress, userFeeOptions?: UserFeeOptions): Promise<FeeOptions> {
+    const maxFeesPerGas =
+      userFeeOptions?.gasSettings?.maxFeesPerGas ??
+      (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
+    const paymentMethod = !userFeeOptions?.includesPaymentMethod
+      ? (this.feePaymentMethod ?? new FeeJuicePaymentMethod(address))
+      : undefined;
+    const gasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
+    this.log.debug(`Using L2 gas settings`, gasSettings);
+    return { gasSettings, paymentMethod };
   }
 
   protected async getAccountFromAddress(address: AztecAddress): Promise<Account> {
@@ -179,11 +201,16 @@ export abstract class BaseTestWallet extends BaseWallet {
       const feeOptions = opts.fee?.estimateGas
         ? await this.getFeeOptionsForGasEstimation(opts.from, opts.fee)
         : await this.getDefaultFeeOptions(opts.from, opts.fee);
-      const isFeePayer = opts.from.equals(await feeOptions.paymentMethod.getFeePayer());
+      const isFeePayer = feeOptions.paymentMethod
+        ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer())
+        : false;
       const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
       const { account: fromAccount, instance, artifact } = await this.getFakeAccountDataFor(opts.from);
-      const feeExecutionPayload = await feeOptions.paymentMethod.getExecutionPayload(feeOptions.gasSettings);
-      const combinedExecutionPayload = mergeExecutionPayloads([feeExecutionPayload, executionPayload]);
+      const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
+      const combinedExecutionPayload = mergeExecutionPayloads([
+        feeExecutionPayload ?? ExecutionPayload.empty(),
+        executionPayload,
+      ]);
       const txRequest = await fromAccount.createTxExecutionRequest(
         combinedExecutionPayload,
         feeOptions.gasSettings,

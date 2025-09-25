@@ -659,7 +659,7 @@ export async function setup(
         `${numberOfAccounts} accounts are being deployed. Reliably progressing past genesis by setting minTxsPerBlock to 1 and waiting for the accounts to be deployed`,
       );
       const accountsData = initialFundedAccounts.slice(0, numberOfAccounts);
-      const accountManagers = await deployFundedSchnorrAccounts(wallet, accountsData);
+      const accountManagers = await deployFundedSchnorrAccounts(wallet, aztecNode, accountsData);
       accounts = accountManagers.map(accountManager => accountManager.getAddress());
     }
 

@@ -79,6 +79,10 @@ export function injectCommands(
       'Publishes the account contract instance (and the class, if needed). Needed if the contract contains public functions.',
     )
     .option(
+      '--register-class',
+      'Register the contract class (useful for when the contract class has not been deployed yet).',
+    )
+    .option(
       '-p, --public-key <string>',
       'Public key that identifies a private signing key stored outside of the wallet. Used for ECDSA SSH accounts over the secp256r1 curve.',
     )
@@ -102,7 +106,18 @@ export function injectCommands(
   addOptions(createAccountCommand, CLIFeeArgsWithFeePayer.getOptions()).action(async (_options, command) => {
     const { createAccount } = await import('./create_account.js');
     const options = command.optsWithGlobals();
-    const { type, secretKey, wait, registerOnly, skipInitialization, publicDeploy, alias, json, verbose } = options;
+    const {
+      type,
+      secretKey,
+      wait,
+      registerOnly,
+      skipInitialization,
+      publicDeploy,
+      registerClass,
+      alias,
+      json,
+      verbose,
+    } = options;
     let { publicKey } = options;
     if ((type as AccountType) === 'ecdsasecp256r1ssh' && !publicKey) {
       const identities = await getIdentities();
@@ -118,9 +133,10 @@ export function injectCommands(
       publicKey = answers.identity.split(' ')[1];
     }
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
     const accountCreationResult = await createAccount(
       wallet,
+      node,
       type,
       secretKey,
       publicKey,
@@ -128,6 +144,7 @@ export function injectCommands(
       registerOnly,
       skipInitialization,
       publicDeploy,
+      registerClass,
       wait,
       CLIFeeArgsWithFeePayer.parse(options, log, db),
       json,
@@ -157,21 +174,27 @@ export function injectCommands(
       '--public-deploy',
       'Publishes the account contract instance (and the class, if needed). Needed if the contract contains public functions.',
     )
+    .option(
+      '--skip-initialization',
+      'Skip initializing the account contract. Useful for publicly deploying an existing account.',
+    )
     .addOption(createVerboseOption());
 
   addOptions(deployAccountCommand, CLIFeeArgsWithFeePayer.getOptions()).action(async (_options, command) => {
     const { deployAccount } = await import('./deploy_account.js');
     const options = command.optsWithGlobals();
-    const { wait, from: parsedFromAddress, json, registerClass, publicDeploy, verbose } = options;
+    const { wait, from: parsedFromAddress, json, registerClass, skipInitialization, publicDeploy, verbose } = options;
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
 
     await deployAccount(
       wallet,
+      node,
       parsedFromAddress,
       wait,
       registerClass,
       publicDeploy,
+      skipInitialization,
       CLIFeeArgsWithFeePayer.parse(options, log, db),
       json,
       verbose,
