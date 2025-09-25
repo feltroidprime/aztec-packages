@@ -10,6 +10,12 @@ How fuzz loop looks like:
 4) Fuzzer compares the results. If the results disagree (brillig XOR avm failed, brillig_outputs != avm_outputs) this is probably a bug.
 
 ## Setup
+Compile `avm_simulator_bin`
+```bash
+tsc scripts/fuzzing/avm_simulator_bin.ts --outDir dest/scripts/fuzzing --module commonjs --target es2022 --esModuleInterop --allowSyntheticDefaultImports --resolveJsonModule --skipLibCheck
+mv dest/scripts/fuzzing/avm_simulator_bin.js dest/scripts/fuzzing/avm_simulator_bin.cjs
+```
+
 1) Build `avm_transpiler` with the same version of Noir as the fuzzer running
 2) Build `avm_simulator_bin`
 3) Go to the `$NOIR/tooling/ssa_fuzzer/fuzzer` and run
