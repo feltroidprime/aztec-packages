@@ -144,3 +144,62 @@ export async function megaBulkTest(
 
   return bulkResult;
 }
+
+// Runs multiple enqueued calls which perform calldata hashing, calldata copy, and bytecode hashing:
+export async function dataHashingBulk(
+  tester: PublicTxSimulationTester,
+  logger: Logger,
+  avmTestContractArtifact: ContractArtifact,
+) {
+  const timer = new Timer();
+
+  const deployer = AztecAddress.fromNumber(42);
+  const avmTestContract = await tester.registerAndDeployContract(
+    /*constructorArgs=*/ [],
+    deployer,
+    avmTestContractArtifact,
+  );
+
+  // Register multiple different protocol contracts (to ensure we don't dedup bytecode hashing events):
+  await tester.registerFeeJuiceContract();
+  await tester.registerAuthContract();
+  await tester.registerInstanceRegistryContract();
+
+  let i = 1;
+
+  const bulkResult = await tester.executeTxWithLabel(
+    /*txLabel=*/ 'AvmTest/data_hashing_bulk_testing',
+    /*sender=*/ deployer,
+    /*setupCalls=*/ [],
+    /*appCalls=*/ [
+      // 3 calls creating large calldata:
+      {
+        address: avmTestContract.address,
+        fnName: 'nested_call_large_calldata',
+        args: [Array.from({ length: 300 }, () => Fr.random())],
+      },
+      {
+        address: avmTestContract.address,
+        fnName: 'nested_call_large_calldata',
+        args: [Array.from({ length: 300 }, () => Fr.random())],
+      },
+      {
+        address: avmTestContract.address,
+        fnName: 'nested_call_large_calldata',
+        args: [Array.from({ length: 300 }, () => Fr.random())],
+      },
+      // 3 calls creating small calldata + asserting calldata copy:
+      { address: avmTestContract.address, fnName: 'assert_calldata_copy', args: [[i, i++, i++].map(x => new Fr(x))] },
+      { address: avmTestContract.address, fnName: 'assert_calldata_copy', args: [[i, i++, i++].map(x => new Fr(x))] },
+      { address: avmTestContract.address, fnName: 'assert_calldata_copy', args: [[i, i++, i++].map(x => new Fr(x))] },
+      // 3 calls to external contracts
+      { address: avmTestContract.address, fnName: 'call_fee_juice', args: [] },
+      { address: avmTestContract.address, fnName: 'call_auth_registry', args: [] },
+      { address: avmTestContract.address, fnName: 'call_instance_registry', args: [] },
+    ],
+  );
+
+  logger.info(`Data hashing bulk test took ${timer.ms()}ms\n`);
+
+  return bulkResult;
+}
