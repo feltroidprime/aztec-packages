@@ -1,3 +1,4 @@
+import { SchnorrAccountContract } from '@aztec/accounts/schnorr';
 import {
   type Account,
   type AccountContract,
@@ -15,7 +16,7 @@ import {
 } from '@aztec/aztec.js';
 import { DefaultMultiCallEntrypoint } from '@aztec/entrypoints/multicall';
 import type { ExecutionPayload } from '@aztec/entrypoints/payload';
-import { Fq, Fr } from '@aztec/foundation/fields';
+import { Fq, Fr, GrumpkinScalar } from '@aztec/foundation/fields';
 import type { PXE } from '@aztec/pxe/client/lazy';
 import { AuthWitness } from '@aztec/stdlib/auth-witness';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
@@ -102,14 +103,21 @@ export abstract class BaseTestWallet extends BaseWallet {
     return Promise.resolve(Array.from(this.accounts.values()).map(acc => ({ alias: '', item: acc.getAddress() })));
   }
 
-  async createAccount(accountData: AccountData): Promise<AccountManager> {
-    const accountManager = await AccountManager.create(
-      this,
-      this.pxe,
-      accountData.secret,
-      accountData.contract,
-      accountData.salt,
-    );
+  /**
+   * Creates a new account with the provided account data or generates random values and uses SchnorrAccountContract
+   * if not provided.
+   *
+   * @param accountData - Optional account configuration containing secret, salt and account contract.
+   * @returns A new AccountManager instance for the created account
+   */
+  async createAccount(accountData?: AccountData): Promise<AccountManager> {
+    // Generate random values if not provided
+    const secret = accountData?.secret ?? Fr.random();
+    const salt = accountData?.salt ?? Fr.random();
+    // Use SchnorrAccountContract if not provided
+    const contract = accountData?.contract ?? new SchnorrAccountContract(GrumpkinScalar.random());
+
+    const accountManager = await AccountManager.create(this, this.pxe, secret, contract, salt);
 
     await accountManager.register();
 
