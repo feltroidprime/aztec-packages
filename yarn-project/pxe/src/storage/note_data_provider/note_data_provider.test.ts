@@ -219,14 +219,14 @@ describe('NoteDataProvider', () => {
     });
 
     /**
-     * Note unnullification test.
+     * Note restore test.
      *
-     * Tests the ability to "unnullify" notes - making previously spent notes active again.
+     * Tests the ability to restore (un-nullify) notes - making previously spent notes active again.
      * This scenario occurs during blockchain reorganizations when transactions get reverted.
      * This test:
      * 1. Adds all notes
      * 2. Nullifies notes at block 99 (simulating they were spent in a transaction)
-     * 3. Calls unnullifyNotesAfter(98) to revert nullifications after block 98
+     * 3. Calls restoreNotesAfterBlock(98) to revert nullifications after block 98
      * 4. Verifies the previously nullified notes are now active again
      */
     it('handles note unnullification', async () => {
@@ -239,7 +239,7 @@ describe('NoteDataProvider', () => {
         l2BlockHash: L2BlockHash.random(),
       }));
       await expect(noteDataProvider.removeNullifiedNotes(nullifiers)).resolves.toEqual(notesToNullify);
-      await expect(noteDataProvider.unnullifyNotesAfter(98)).resolves.toEqual(undefined);
+      await expect(noteDataProvider.restoreNotesAfterBlock(98)).resolves.toEqual(undefined);
 
       const result = await getNotesForAllContracts({ status: NoteStatus.ACTIVE, recipient: recipients[0] });
 

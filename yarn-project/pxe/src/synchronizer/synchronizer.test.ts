@@ -51,8 +51,8 @@ describe('Synchronizer', () => {
     const removeNotesAfter = jest
       .spyOn(noteDataProvider, 'removeNotesAfter')
       .mockImplementation(() => Promise.resolve());
-    const unnullifyNotesAfter = jest
-      .spyOn(noteDataProvider, 'unnullifyNotesAfter')
+    const restoreNotesAfterBlock = jest
+      .spyOn(noteDataProvider, 'restoreNotesAfterBlock')
       .mockImplementation(() => Promise.resolve());
     const resetNoteSyncData = jest
       .spyOn(taggingDataProvider, 'resetNoteSyncData')
@@ -68,7 +68,7 @@ describe('Synchronizer', () => {
     await synchronizer.handleBlockStreamEvent({ type: 'chain-pruned', block: { number: 3, hash: '0x3' } });
 
     expect(removeNotesAfter).toHaveBeenCalledWith(3);
-    expect(unnullifyNotesAfter).toHaveBeenCalledWith(3, 4);
+    expect(restoreNotesAfterBlock).toHaveBeenCalledWith(3, 4);
     expect(resetNoteSyncData).toHaveBeenCalled();
   });
 });
