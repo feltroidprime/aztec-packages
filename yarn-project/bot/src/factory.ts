@@ -46,7 +46,7 @@ export class BotFactory {
    * deploying the token contract, and minting tokens if necessary.
    */
   public async setup() {
-    const recipient = (await this.wallet.createAccount()).getAddress();
+    const recipient = (await this.wallet.createAccount()).address;
     const defaultAccountAddress = await this.setupAccount();
     const token = await this.setupToken(defaultAccountAddress);
     await this.mintTokens(token, defaultAccountAddress);
