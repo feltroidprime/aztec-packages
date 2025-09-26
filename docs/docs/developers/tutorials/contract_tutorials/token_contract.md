@@ -240,7 +240,7 @@ Then we will use the `giggleWallet` to deploy our contract, mint 100 BOB to Alic
 
 ```typescript
 import { BobTokenContract } from './artifacts/BobToken.js';
-import { createAztecNodeClient } from '@aztec/aztec.js';
+import { AztecAddress, createAztecNodeClient } from '@aztec/aztec.js';
 import { getInitialTestAccountsData } from '@aztec/accounts/testing';
 import { TestWallet } from '@aztec/test-wallet/server';
 import { openTmpStore } from '@aztec/kv-store/lmdb';
@@ -260,21 +260,25 @@ async function main() {
     const aliceAccount = await wallet.createSchnorrAccount(aliceWalletData.secret, aliceWalletData.salt);
     const bobClinicAccount = await wallet.createSchnorrAccount(bobClinicWalletData.secret, bobClinicWalletData.salt);
 
+    const giggleAddress = giggleAccount.getAddress();
+    const aliceAddress = aliceAccount.getAddress();
+    const bobClinicAddress = bobClinicAccount.getAddress();
+
     const bobToken = await BobTokenContract
         .deploy(
             wallet,
         )
-        .send({ from: giggleAccount.getAddress() })
+        .send({ from: giggleAddress })
         .deployed();
 
     await bobToken.methods
-        .mint_public(aliceAccount.getAddress(), 100n)
-        .send({ from: giggleAccount.getAddress() })
+        .mint_public(aliceAddress, 100n)
+        .send({ from: giggleAddress })
         .wait();
 
-    await bobToken.withWallet(wallet).methods
-        .transfer_public(bobClinicAccount.getAddress(), 10n)
-        .send({ from: aliceAccount.getAddress() })
+    await bobToken.methods
+        .transfer_public(bobClinicAddress, 10n)
+        .send({ from: aliceAddress })
         .wait();
 }
 
@@ -528,20 +532,20 @@ Let's stop being lazy and add a nice little "log" function that just spits out e
 
 ```typescript
 // at the top of your file
-async function getBalances(contract: BobTokenContract, wallets: Wallet[]) {
+async function getBalances(contract: BobTokenContract, aliceAddress: AztecAddress, bobAddress: AztecAddress) {
     Promise.all([
-        contract.withWallet(wallets[1]).methods
-            .public_balance_of(wallets[1].address)
-            .simulate({ from: wallets[1].address }),
-        contract.withWallet(wallets[1]).methods
-            .private_balance_of(wallets[1].address)
-            .simulate({ from: wallets[1].address }),
-        contract.withWallet(wallets[2]).methods
-            .public_balance_of(wallets[2].address)
-            .simulate({ from: wallets[2].address }),
-        contract.withWallet(wallets[2]).methods
-            .private_balance_of(wallets[2].address)
-            .simulate({ from: wallets[2].address })
+        contract.methods
+            .public_balance_of(aliceAddress)
+            .simulate({ from: aliceAddress }),
+        contract.methods
+            .private_balance_of(aliceAddress)
+            .simulate({ from: aliceAddress }),
+        contract.methods
+            .public_balance_of(bobAddress)
+            .simulate({ from: bobAddress }),
+        contract.methods
+            .private_balance_of(bobAddress)
+            .simulate({ from: bobAddress })
     ]).then(([alicePublicBalance, alicePrivateBalance, bobPublicBalance, bobPrivateBalance]) => {
         console.log(`📊 Alice has ${alicePublicBalance} public BOB tokens and ${alicePrivateBalance} private BOB tokens`);
         console.log(`📊 Bob's Clinic has ${bobPublicBalance} public BOB tokens and ${bobPrivateBalance} private BOB tokens`);
@@ -556,46 +560,41 @@ Now let's add some more stuff to our `index.ts`:
 ```typescript
 async function main() {
     // ...etc
-    await bobToken.withWallet(giggleWallet).methods
-        .mint_public(aliceWallet.address, 100n)
-        .send({ from: giggleWallet.address })
+    await bobToken.methods
+        .mint_public(aliceAddress, 100n)
+        .send({ from: giggleAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 
-
-    await bobToken.withWallet(aliceWallet).methods
-        .transfer_public(bobClinicWallet.address, 10n)
-        .send({ from: aliceWallet.address })
+    await bobToken.methods
+        .transfer_public(bobClinicAddress, 10n)
+        .send({ from: aliceAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 
-
-    await bobToken.withWallet(aliceWallet).methods
+    await bobToken.methods
         .public_to_private(90n)
-        .send({ from: aliceWallet.address })
+        .send({ from: aliceAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 
-
-    await bobToken.withWallet(aliceWallet).methods
-        .transfer_private(bobClinicWallet.address, 50n)
-        .send({ from: aliceWallet.address })
+    await bobToken.methods
+        .transfer_private(bobClinicAddress, 50n)
+        .send({ from: aliceAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 
-
-    await bobToken.withWallet(aliceWallet).methods
+    await bobToken.methods
         .private_to_public(10n)
-        .send({ from: aliceWallet.address })
+        .send({ from: aliceAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 
-
-    await bobToken.withWallet(giggleWallet).methods
-        .mint_private(aliceWallet.address, 100n)
-        .send({ from: giggleWallet.address })
+    await bobToken.methods
+        .mint_private(aliceAddress, 100n)
+        .send({ from: giggleAddress })
         .wait();
-    await getBalances(bobToken, wallets);
+    await getBalances(bobToken, aliceAddress, bobClinicAddress);
 }
 
 main().catch(console.error);
