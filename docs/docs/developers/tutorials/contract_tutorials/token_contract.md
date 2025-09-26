@@ -38,7 +38,9 @@ Let's create a simple yarn + aztec.nr project:
 
 ```bash
 yarn init
-yarn add @aztec/aztec.js@#include_aztec_version @aztec/accounts@#include_aztec_version
+# This is to ensure yarn uses node_modules instead of pnp for dependency installation
+yarn config set nodeLinker node-modules
+yarn add @aztec/aztec.js@#include_aztec_version @aztec/accounts@#include_aztec_version @aztec/test-wallet@#include_aztec_version @aztec/kv-store@#include_aztec_version
 aztec-nargo init --contract
 ```
 
@@ -238,37 +240,45 @@ Then we will use the `giggleWallet` to deploy our contract, mint 100 BOB to Alic
 
 ```typescript
 import { BobTokenContract } from './artifacts/BobToken.js';
-import { createPXEClient, waitForPXE, Wallet } from '@aztec/aztec.js';
-import { getInitialTestAccountsWallets } from '@aztec/accounts/testing';
+import { createAztecNodeClient } from '@aztec/aztec.js';
+import { getInitialTestAccountsData } from '@aztec/accounts/testing';
+import { TestWallet } from '@aztec/test-wallet/server';
+import { openTmpStore } from '@aztec/kv-store/lmdb';
 
 async function main() {
     // Connect to sandbox
-    const pxe = createPXEClient('http://localhost:8080');
-    await waitForPXE(pxe);
+    const node = createAztecNodeClient('http://localhost:8080');
 
-    // Get test accounts
-    const wallets = await getInitialTestAccountsWallets(pxe);
-    const giggleWallet = wallets[0];  // Giggle's admin wallet
-    const aliceWallet = wallets[1];   // Employee Alice
-    const bobClinicWallet = wallets[2];  // Bob's Psychology Clinic
+    const store = await openTmpStore();
+
+    const wallet = await TestWallet.create(node, undefined, {
+        store,
+    });
+
+    const [giggleWalletData, aliceWalletData, bobClinicWalletData] = await getInitialTestAccountsData();
+    const giggleAccount = await wallet.createSchnorrAccount(giggleWalletData.secret, giggleWalletData.salt);
+    const aliceAccount = await wallet.createSchnorrAccount(aliceWalletData.secret, aliceWalletData.salt);
+    const bobClinicAccount = await wallet.createSchnorrAccount(bobClinicWalletData.secret, bobClinicWalletData.salt);
 
     const bobToken = await BobTokenContract
-        .deploy(giggleWallet)
-        .send({ from: giggleWallet.address })
+        .deploy(
+            wallet,
+        )
+        .send({ from: giggleAccount.getAddress() })
         .deployed();
 
-    await bobToken.withWallet(giggleWallet).methods
-        .mint_public(aliceWallet.address, 100n)
-        .send({ from: giggleWallet.address })
+    await bobToken.methods
+        .mint_public(aliceAccount.getAddress(), 100n)
+        .send({ from: giggleAccount.getAddress() })
         .wait();
 
-    await bobToken.withWallet(aliceWallet).methods
-        .transfer_public(bobClinicWallet.address, 10n)
-        .send({ from: aliceWallet.address })
+    await bobToken.withWallet(wallet).methods
+        .transfer_public(bobClinicAccount.getAddress(), 10n)
+        .send({ from: aliceAccount.getAddress() })
         .wait();
 }
 
-main();
+main().catch(console.error);
 ```
 
 Run your test:
