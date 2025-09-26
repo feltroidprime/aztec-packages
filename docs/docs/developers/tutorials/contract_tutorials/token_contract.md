@@ -75,8 +75,7 @@ Since we're here, let's import more specific stuff from this library:
 pub contract BobToken {
     use aztec::{
         macros::{functions::{initializer, private, public, utility, internal}, storage::storage},
-        protocol_types::{address::AztecAddress, traits::ToField},
-        state_vars::Map,
+        protocol_types::address::AztecAddress, state_vars::Map,
         state_vars::public_mutable::PublicMutable,
     };
 }
@@ -520,6 +519,16 @@ fn _credit_public_balance(owner: AztecAddress, amount: u64) {
     let balance = storage.public_balances.at(owner).read();
     storage.public_balances.at(owner).write(balance + amount);
 }
+```
+
+Now you've made changes to your contract, you need to recompile your contract.
+
+Here are the steps from above, for reference:
+
+```bash
+aztec-nargo compile
+aztec-postprocess-contract
+aztec codegen target --outdir artifacts
 ```
 
 ## Testing the Complete Privacy System
