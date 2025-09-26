@@ -572,7 +572,11 @@ export class PXE {
    *
    * @param contract - A contract instance to register, with an optional artifact which can be omitted if the contract class has already been registered.
    */
-  public async registerContract(contract: { instance: ContractInstanceWithAddress; artifact?: ContractArtifact }) {
+  public async registerContract(contract: {
+    instance: ContractInstanceWithAddress;
+    artifact?: ContractArtifact;
+    keys;
+  }) {
     const { instance } = contract;
     let { artifact } = contract;
 

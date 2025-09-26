@@ -215,7 +215,13 @@ export abstract class BaseTestWallet extends BaseWallet {
     }
   }
 
-  // RECENTLY ADDED TO GET RID OF PXE IN END-TO-END TESTS
+  /**
+   * @deprecated This will be replaced soon with updated registerContract method that will accept secretKey and
+   * partialAddress on the input.
+   *
+   * TODO(#17324): Allow passing on the input secretKey and partialAddress to registerContract and drop this method.
+   * For context this is typically used when registering escrow contracts.
+   */
   registerAccount(secretKey: Fr, partialAddress: PartialAddress): Promise<CompleteAddress> {
     return this.pxe.registerAccount(secretKey, partialAddress);
   }
