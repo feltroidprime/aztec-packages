@@ -1,5 +1,36 @@
 # Changelog
 
+## [2.0.4](https://github.com/AztecProtocol/aztec-packages/compare/v2.0.3...v2.0.4) (2025-09-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **backport-to-v2:** Fix a misleading log in recursive verifier related to public input (#17184) (#17218)
+
+### Bug Fixes
+
+* add keystoreDirectory option to sequencer ([#17265](https://github.com/AztecProtocol/aztec-packages/issues/17265)) ([2df1974](https://github.com/AztecProtocol/aztec-packages/commit/2df19740079e8c8a00bde4f6f161704a41f51e44))
+* testnet archival node - v2 ([bff1beb](https://github.com/AztecProtocol/aztec-packages/commit/bff1bebd0ccbd462a3ec2aecb90c7ef622c79d21)), closes [#17139](https://github.com/AztecProtocol/aztec-packages/issues/17139)
+* testnet archival node - v2 ([#17142](https://github.com/AztecProtocol/aztec-packages/issues/17142)) ([3693ee7](https://github.com/AztecProtocol/aztec-packages/commit/3693ee771a65b8361ea475b4b1f22123b3285fe0)), closes [#17139](https://github.com/AztecProtocol/aztec-packages/issues/17139)
+
+
+### Miscellaneous
+
+* Backport deployment refactor ([#17280](https://github.com/AztecProtocol/aztec-packages/issues/17280)) ([6b49a89](https://github.com/AztecProtocol/aztec-packages/commit/6b49a895053d6b0fe04214ffa7ecaec8ee8058ea))
+* Backport fix to staging-ignition to v2 ([#17159](https://github.com/AztecProtocol/aztec-packages/issues/17159)) ([72ffbf0](https://github.com/AztecProtocol/aztec-packages/commit/72ffbf08af355bf818cda57fd316fcafffc4493a))
+* Backport of ignition fix attempt 2 ([#17201](https://github.com/AztecProtocol/aztec-packages/issues/17201)) ([f62c142](https://github.com/AztecProtocol/aztec-packages/commit/f62c1425e321b389e58e19d71d43379da599a42e))
+* Backport of workflow fix ([#17333](https://github.com/AztecProtocol/aztec-packages/issues/17333)) ([69c62c0](https://github.com/AztecProtocol/aztec-packages/commit/69c62c005b717df35639277b6d4138fb4c207be3))
+* **backport-to-v2:** chore: remove unconstrained generics from trait impls ([#17075](https://github.com/AztecProtocol/aztec-packages/issues/17075)) ([#17307](https://github.com/AztecProtocol/aztec-packages/issues/17307)) ([79b481d](https://github.com/AztecProtocol/aztec-packages/commit/79b481d4913144b4c4b946ea9add3257f6bb36f2))
+* **backport-to-v2:** chore(avm)!: Fix a misleading log in recursive verifier related to public input ([#17184](https://github.com/AztecProtocol/aztec-packages/issues/17184)) ([#17218](https://github.com/AztecProtocol/aztec-packages/issues/17218)) ([fb233b9](https://github.com/AztecProtocol/aztec-packages/commit/fb233b9c6df18e533ba304e4b9ef7e12b97f0bf4))
+* **backport-to-v2:** fix: avm gracefully handles shifts (shl) with huge bit sizes ([#17171](https://github.com/AztecProtocol/aztec-packages/issues/17171)) ([#17309](https://github.com/AztecProtocol/aztec-packages/issues/17309)) ([649a902](https://github.com/AztecProtocol/aztec-packages/commit/649a9028e92fa22873480117377a96cd8a85a812))
+* **backport-to-v2:** fix(docs): Update Counter contract tutorial imports and remove unnecessary sections  ([#17241](https://github.com/AztecProtocol/aztec-packages/issues/17241)) ([#17268](https://github.com/AztecProtocol/aztec-packages/issues/17268)) ([edc6b00](https://github.com/AztecProtocol/aztec-packages/commit/edc6b00a7d322b0fb6afad1f93a81cc29a4ccfa4))
+* **docs:** node docs to v2 ([#17205](https://github.com/AztecProtocol/aztec-packages/issues/17205)) ([0e13702](https://github.com/AztecProtocol/aztec-packages/commit/0e13702fc7adff60a1424c60bc04f1df02d8300d))
+* kubectl ([#17140](https://github.com/AztecProtocol/aztec-packages/issues/17140)) ([6a8b435](https://github.com/AztecProtocol/aztec-packages/commit/6a8b4359c2fcb4e240dffffa147225ea3eb09eb5)), closes [#17133](https://github.com/AztecProtocol/aztec-packages/issues/17133)
+* remove ACCEPT_DISABLED_AVM_VK_TREE_ROOT ([#17238](https://github.com/AztecProtocol/aztec-packages/issues/17238)) ([80e9c3f](https://github.com/AztecProtocol/aztec-packages/commit/80e9c3f1efade300f310bf6be46b1fa188ca97fc))
+* remove bad rollup-version default ([#17223](https://github.com/AztecProtocol/aztec-packages/issues/17223)) ([6fea75c](https://github.com/AztecProtocol/aztec-packages/commit/6fea75ce0ae76cbfc0a04ea7cc906e0fa2ab5512))
+* Streamline staging deployments ([#17328](https://github.com/AztecProtocol/aztec-packages/issues/17328)) ([e7120db](https://github.com/AztecProtocol/aztec-packages/commit/e7120dbaf8930319b6ca4f4b48b953707c151ae8))
+* turn on testnet compat test ([#17195](https://github.com/AztecProtocol/aztec-packages/issues/17195)) ([0daa224](https://github.com/AztecProtocol/aztec-packages/commit/0daa224e0751f7d842e68ca71015c25807c2fcc6))
+
 ## [2.0.3](https://github.com/AztecProtocol/aztec-packages/compare/v2.0.2...v2.0.3) (2025-09-18)
 
 
