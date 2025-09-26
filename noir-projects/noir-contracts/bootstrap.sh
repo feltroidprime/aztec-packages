@@ -18,6 +18,10 @@
 source $(git rev-parse --show-toplevel)/ci3/source_bootstrap
 
 cmd=${1:-}
+# entrypoint for docs
+if [ -n "${DOCS_WORKING_DIR:-}" ]; then
+  cd "$DOCS_WORKING_DIR"
+fi
 
 export RAYON_NUM_THREADS=${RAYON_NUM_THREADS:-16}
 export HARDWARE_CONCURRENCY=${HARDWARE_CONCURRENCY:-16}
@@ -26,7 +30,7 @@ export PLATFORM_TAG=any
 export BB=${BB:-../../barretenberg/cpp/build/bin/bb}
 export NARGO=${NARGO:-../../noir/noir-repo/target/release/nargo}
 export TRANSPILER=${TRANSPILER:-../../avm-transpiler/target/release/avm-transpiler}
-export BB_HASH=$(../../barretenberg/cpp/bootstrap.sh hash)
+export BB_HASH=${BB_HASH:-$(../../barretenberg/cpp/bootstrap.sh hash)}
 export NOIR_HASH=${NOIR_HASH:-$(../../noir/bootstrap.sh hash)}
 
 export tmp_dir=./target/tmp
@@ -99,13 +103,25 @@ export -f process_function
 function get_contract_hash {
   local contract_path=$(get_contract_path "$1")
 
-  hash_str \
-    $NOIR_HASH \
-    $(cache_content_hash \
-      ../../avm-transpiler/.rebuild_patterns \
-      "^noir-projects/noir-contracts/contracts/$contract_path/" \
-      "^noir-projects/aztec-nr/" \
-      "^noir-projects/noir-protocol-circuits/crates/types/")
+  if [ -n "${DOCS_WORKING_DIR:-}" ]; then
+    # Called from docs
+    hash_str \
+      $NOIR_HASH \
+      $(cache_content_hash \
+        ../avm-transpiler/.rebuild_patterns \
+        "^docs/examples/$contract_path/" \
+        "^noir-projects/aztec-nr/" \
+        "^noir-projects/noir-protocol-circuits/crates/types/")
+  else
+    # Called from noir-contracts
+    hash_str \
+      $NOIR_HASH \
+      $(cache_content_hash \
+        ../../avm-transpiler/.rebuild_patterns \
+        "^noir-projects/noir-contracts/contracts/$contract_path/" \
+        "^noir-projects/aztec-nr/" \
+        "^noir-projects/noir-protocol-circuits/crates/types/")
+  fi
 }
 export -f get_contract_hash
 
@@ -123,7 +139,11 @@ function get_contract_path {
     contract_path=$input
   else
     # Just contract name provided (e.g. ecdsa_k_account_contract)
-    contract_path=$(grep -oP "(?<=contracts/)[^\"]+/$input" Nargo.toml)
+    if [ -n "${DOCS_WORKING_DIR:-}" ]; then
+      contract_path=$(grep -oP "(?<=examples/)[^\"]+/$input" Nargo.toml)
+    else
+      contract_path=$(grep -oP "(?<=contracts/)[^\"]+/$input" Nargo.toml)
+    fi
     if [ -z "$contract_path" ]; then
       echo "Contract $input not found in Nargo.toml" >&2
       exit 1
@@ -143,7 +163,11 @@ function compile {
   local contract_path=$(get_contract_path "$1")
   local contract=${contract_path#*/}
   # Calculate filename because nargo...
-  contract_name=$(cat contracts/$contract_path/src/main.nr | awk '/^contract / { print $2 } /^pub contract / { print $3 }')
+  if [ -n "${DOCS_WORKING_DIR:-}" ]; then
+    contract_name=$(cat examples/$contract_path/src/main.nr | awk '/^contract / { print $2 } /^pub contract / { print $3 }')
+  else
+    contract_name=$(cat contracts/$contract_path/src/main.nr | awk '/^contract / { print $2 } /^pub contract / { print $3 }')
+  fi
   local filename="$contract-$contract_name.json"
   local json_path="./target/$filename"
   contract_hash=$(get_contract_hash $1)
@@ -177,7 +201,11 @@ function build {
   if [ "$#" -eq 0 ]; then
     rm -rf target
     mkdir -p $tmp_dir
-    local contracts=$(grep -oP '(?<=contracts/)[^"]+' Nargo.toml)
+    if [ -n "${DOCS_WORKING_DIR:-}" ]; then
+      local contracts=$(grep -oP '(?<=examples/)[^"]+' Nargo.toml)
+    else
+      local contracts=$(grep -oP '(?<=contracts/)[^"]+' Nargo.toml)
+    fi
   else
     local contracts="$@"
   fi
