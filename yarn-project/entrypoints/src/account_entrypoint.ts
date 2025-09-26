@@ -31,16 +31,16 @@ export class DefaultAccountEntrypoint implements EntrypointInterface {
     // Global tx options
     const { cancellable, txNonce, isFeePayer } = options;
     // Encode the calls for the app
-    const appEncodedCalls = await EncodedAppEntrypointCalls.create(calls, txNonce);
+    const encodedCalls = await EncodedAppEntrypointCalls.create(calls, txNonce);
 
     // Obtain the entrypoint hashed args, built from the app and fee encoded calls
     const abi = this.getEntrypointAbi();
     const entrypointHashedArgs = await HashedValues.fromArgs(
-      encodeArguments(abi, [appEncodedCalls, !!isFeePayer, !!cancellable]),
+      encodeArguments(abi, [encodedCalls, !!isFeePayer, !!cancellable]),
     );
 
     // Generate the combined payload auth witness, by signing the hash of the combined payload
-    const appPayloadAuthwitness = await this.auth.createAuthWit(await appEncodedCalls.hash());
+    const appPayloadAuthwitness = await this.auth.createAuthWit(await encodedCalls.hash());
 
     // Assemble the tx request
     const txRequest = TxExecutionRequest.from({
@@ -48,7 +48,7 @@ export class DefaultAccountEntrypoint implements EntrypointInterface {
       origin: this.address,
       functionSelector: await FunctionSelector.fromNameAndParameters(abi.name, abi.parameters),
       txContext: new TxContext(this.chainId, this.version, gasSettings),
-      argsOfCalls: [...appEncodedCalls.hashedArguments, entrypointHashedArgs, ...extraHashedArgs],
+      argsOfCalls: [...encodedCalls.hashedArguments, entrypointHashedArgs, ...extraHashedArgs],
       authWitnesses: [...authWitnesses, appPayloadAuthwitness],
       capsules,
       salt: Fr.random(),

@@ -9,6 +9,6 @@ export {
 
 export {
   type EmbeddedFeePaymentMethodOptions,
-  type DeployAccountMethodOptions,
+  type DeployAccountOptions,
   DeployAccountMethod,
 } from '../wallet/deploy_account_method.js';

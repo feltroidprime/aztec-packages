@@ -1,4 +1,4 @@
-import { AztecAddress, type AztecNode, type DeployAccountMethodOptions } from '@aztec/aztec.js';
+import { AztecAddress, type AztecNode, type DeployAccountOptions } from '@aztec/aztec.js';
 import { prettyPrintJSON } from '@aztec/cli/cli-utils';
 import { Fr } from '@aztec/foundation/fields';
 import type { LogFn, Logger } from '@aztec/foundation/log';
@@ -69,11 +69,9 @@ export async function createAccount(
     const { paymentMethod, gasSettings, feePayer } = await feeOpts.toWalletFeeOptions(wallet, address);
 
     const delegatedDeployment = !account.getAddress().equals(feePayer);
-    console.log(`delegated deployment: ${delegatedDeployment}`);
-    console.log(`feePayer ${feePayer}`);
     const from = delegatedDeployment ? feePayer : AztecAddress.ZERO;
 
-    const deployAccountOpts: DeployAccountMethodOptions = {
+    const deployAccountOpts: DeployAccountOptions = {
       skipClassPublication: !registerClass,
       skipInstancePublication: !publicDeploy,
       skipInitialization,

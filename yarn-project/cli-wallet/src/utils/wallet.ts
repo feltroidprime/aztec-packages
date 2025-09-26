@@ -41,6 +41,7 @@ export type AccountType = (typeof AccountTypes)[number];
 
 export class CLIWallet extends BaseWallet {
   private feePaymentMethod?: FeePaymentMethod;
+  private accountCache = new Map<string, Account>();
 
   constructor(
     pxe: PXE,
@@ -62,7 +63,6 @@ export class CLIWallet extends BaseWallet {
     const paymentMethod = !userFeeOptions?.includesPaymentMethod
       ? (this.feePaymentMethod ?? new FeeJuicePaymentMethod(address))
       : undefined;
-    console.log(`fee payment method ${userFeeOptions?.includesPaymentMethod}`);
     const gasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
     this.log.debug(`Using L2 gas settings`, gasSettings);
     return { gasSettings, paymentMethod };
@@ -124,6 +124,8 @@ export class CLIWallet extends BaseWallet {
       account = new SignerlessAccount(
         new DefaultMultiCallEntrypoint(chainInfo.chainId.toNumber(), chainInfo.version.toNumber()),
       );
+    } else if (this.accountCache.has(address.toString())) {
+      return this.accountCache.get(address.toString())!;
     } else {
       const accountManager = await this.createOrRetrieveAccount(address);
       account = await accountManager.getAccount();
@@ -143,6 +145,7 @@ export class CLIWallet extends BaseWallet {
 
     await this.pxe.registerContract({ artifact, instance });
     await this.pxe.registerAccount(secret, (await accountManager.getCompleteAddress()).partialAddress);
+    this.accountCache.set(accountManager.getAddress().toString(), await accountManager.getAccount());
     return accountManager;
   }
 
@@ -235,14 +238,19 @@ export class CLIWallet extends BaseWallet {
     const isFeePayer = feeOptions.paymentMethod
       ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer())
       : false;
-    console.log(`feeOpts: ${jsonStringify(feeOptions)}`);
-    const executionOptions = { txNonce: Fr.random(), cancellable: true, isFeePayer }; // Kernelless simulations using the multicall entrypoing are not currently supported,
+    const executionOptions = { txNonce: Fr.random(), cancellable: true, isFeePayer };
+    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
+    const combinedExecutionPayload = mergeExecutionPayloads([
+      feeExecutionPayload ?? ExecutionPayload.empty(),
+      executionPayload,
+    ]);
+    // Kernelless simulations using the multicall entrypoints are not currently supported,
     // since we only override proper account contracts.
     // TODO: allow disabling kernels even when no overrides are necessary
     if (opts.from.equals(AztecAddress.ZERO)) {
       const fromAccount = await this.getAccountFromAddress(opts.from);
       const txRequest = await fromAccount.createTxExecutionRequest(
-        executionPayload,
+        combinedExecutionPayload,
         feeOptions.gasSettings,
         executionOptions,
       );
@@ -255,7 +263,7 @@ export class CLIWallet extends BaseWallet {
     } else {
       const { account: fromAccount, instance, artifact } = await this.getFakeAccountDataFor(opts.from);
       const txRequest = await fromAccount.createTxExecutionRequest(
-        executionPayload,
+        combinedExecutionPayload,
         feeOptions.gasSettings,
         executionOptions,
       );

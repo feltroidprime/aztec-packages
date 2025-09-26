@@ -20,6 +20,7 @@ import { DeploySentTx } from '../contract/deploy_sent_tx.js';
 import { getGasLimits } from '../contract/get_gas_limits.js';
 import type {
   ProfileMethodOptions,
+  SimulateMethodOptions,
   SimulationReturn,
   SimulationUserFeeOptions,
 } from '../contract/interaction_options.js';
@@ -33,15 +34,15 @@ export type EmbeddedFeePaymentMethodOptions = {
   gasSettings: GasSettings | Partial<FieldsOf<GasSettings>>;
 };
 
-export type RequestDeployAccountMethodOptions = Omit<RequestDeployMethodOptions, 'contractAddressSalt' | 'deployer'> & {
+export type RequestDeployAccountOptions = Omit<RequestDeployMethodOptions, 'contractAddressSalt' | 'deployer'> & {
   fee?: EmbeddedFeePaymentMethodOptions;
 };
 
-export type DeployAccountMethodOptions = Omit<DeployOptions, 'contractAddressSalt' | 'fee' | 'universalDeploy'> & {
+export type DeployAccountOptions = Omit<DeployOptions, 'contractAddressSalt' | 'fee' | 'universalDeploy'> & {
   fee?: EmbeddedFeePaymentMethodOptions;
 };
 
-export type SimulateDeployAccountMethodOptions = Omit<SimulateDeployOptions, 'contractAddressSalt' | 'fee'> & {
+export type SimulateDeployAccountOptions = Omit<SimulateDeployOptions, 'contractAddressSalt' | 'fee'> & {
   fee?: SimulationUserFeeOptions & { paymentMethod?: FeePaymentMethod };
 };
 
@@ -89,7 +90,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    * @remarks This method does not have the same return type as the `request` in the ContractInteraction object,
    * it returns a promise for an array instead of a function call directly.
    */
-  public override async request(opts?: RequestDeployAccountMethodOptions): Promise<ExecutionPayload> {
+  public override async request(opts?: RequestDeployAccountOptions): Promise<ExecutionPayload> {
     const optionsWithDefaults: RequestDeployMethodOptions = {
       ...opts,
       contractAddressSalt: new Fr(this.salt),
@@ -110,7 +111,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
     return executionPayload;
   }
 
-  protected convertDeployAccountOptionsToDeployOptions(options: DeployAccountMethodOptions): DeployOptions {
+  protected convertDeployAccountOptionsToDeployOptions(options: DeployAccountOptions): DeployOptions {
     return {
       ...options,
       universalDeploy: true,
@@ -127,7 +128,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    *
    * @returns An object containing the function return value and profile result.
    */
-  public override async profile(options: DeployAccountMethodOptions & ProfileMethodOptions): Promise<TxProfileResult> {
+  public override async profile(options: DeployAccountOptions & ProfileMethodOptions): Promise<TxProfileResult> {
     const executionPayload = await this.request(options);
     const profileOptions = {
       ...options,
@@ -144,7 +145,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    * @param options - An object containing various deployment options such as contractAddressSalt and from.
    * @returns A SentTx object that returns the receipt and the deployed contract instance.
    */
-  public override send(options: DeployAccountMethodOptions): DeploySentTx<TContract> {
+  public override send(options: DeployAccountOptions): DeploySentTx<TContract> {
     const sendTx = async () => {
       return super.send(options).getTxHash();
     };
@@ -152,7 +153,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
     return new DeploySentTx(this.wallet, sendTx, this.postDeployCtor, () => this.getInstance(options));
   }
 
-  override async proveInternal(options: DeployAccountMethodOptions): Promise<TxProvingResult> {
+  override async proveInternal(options: DeployAccountOptions): Promise<TxProvingResult> {
     const executionPayload = await this.request(options);
     return await this.wallet.proveTx(executionPayload, this.convertDeployAccountOptionsToDeployOptions(options));
   }
@@ -162,7 +163,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    * @param options - initialization and publication options.
    * @returns The proven tx.
    */
-  public override async prove(options: DeployAccountMethodOptions): Promise<DeployProvenTx<TContract>> {
+  public override async prove(options: DeployAccountOptions): Promise<DeployProvenTx<TContract>> {
     const txProvingResult = await this.proveInternal(options);
     return await DeployProvenTx.fromProvingResult(
       this.wallet,
@@ -173,15 +174,8 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
     );
   }
 
-  /**
-   * Simulate the deployment
-   *
-   * @param options - An optional object containing additional configuration for the simulation.
-   * @returns A simulation result object containing metadata of the execution, including gas
-   * estimations (if requested via options), execution statistics and emitted offchain effects
-   */
-  public override async simulate(options: SimulateDeployAccountMethodOptions): Promise<SimulationReturn<true>> {
-    const executionPayload = await this.request({
+  protected convertSimulateDeployAccountOptionsToRequestOptions(options: SimulateDeployAccountOptions) {
+    return {
       ...options,
       fee: options.fee?.paymentMethod
         ? {
@@ -189,16 +183,35 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
             gasSettings: options.fee.gasSettings as GasSettings,
           }
         : undefined,
-    });
-    const simulatedTx = await this.wallet.simulateTx(executionPayload, {
+    };
+  }
+
+  protected convertSimulateDeployAccountOptionsToSimulateOptions(
+    options: SimulateDeployAccountOptions,
+  ): SimulateMethodOptions {
+    return {
       ...options,
       fee: {
         gasSettings: options.fee?.gasSettings,
         includesPaymentMethod: !!options.fee?.paymentMethod,
+        estimateGas: options.fee?.estimateGas,
         estimatedGasPadding: options.fee?.estimatedGasPadding,
-        estimateGas: options?.fee?.estimateGas,
       },
-    });
+    };
+  }
+
+  /**
+   * Simulate the deployment
+   *
+   * @param options - An optional object containing additional configuration for the simulation.
+   * @returns A simulation result object containing metadata of the execution, including gas
+   * estimations (if requested via options), execution statistics and emitted offchain effects
+   */
+  public override async simulate(options: SimulateDeployAccountOptions): Promise<SimulationReturn<true>> {
+    const requestOptions = this.convertSimulateDeployAccountOptionsToRequestOptions(options);
+    const executionPayload = await this.request(requestOptions);
+    const simulationOptions = this.convertSimulateDeployAccountOptionsToSimulateOptions(options);
+    const simulatedTx = await this.wallet.simulateTx(executionPayload, simulationOptions);
 
     const { gasLimits, teardownGasLimits } = getGasLimits(simulatedTx, options.fee?.estimatedGasPadding);
     this.log.verbose(

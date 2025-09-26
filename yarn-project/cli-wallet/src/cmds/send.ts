@@ -37,13 +37,16 @@ export async function send(
     authWitnesses,
   };
 
-  const { estimatedGas } = await call.simulate({ ...sendOptions, fee: { ...sendOptions.fee, estimateGas: true } });
+  const { estimatedGas } = await call.simulate({
+    ...sendOptions,
+    fee: { ...sendOptions.fee, estimateGas: true },
+  });
 
   if (feeOpts.estimateOnly) {
     return;
   }
 
-  const provenTx = await call.prove(sendOptions);
+  const provenTx = await call.prove({ ...sendOptions, fee: { gasSettings: estimatedGas } });
   if (verbose) {
     printProfileResult(provenTx.stats!, log);
   }
