@@ -1,6 +1,6 @@
 // docs:start:import_aztecjs
 import type { InitialAccountData } from '@aztec/accounts/testing';
-import { type AztecAddress, type AztecNode, Fr, type Logger, sleep } from '@aztec/aztec.js';
+import { AztecAddress, type AztecNode, Fr, type Logger, sleep } from '@aztec/aztec.js';
 import { TokenContract } from '@aztec/noir-contracts.js/Token';
 // docs:end:import_aztecjs
 import { ChildContract } from '@aztec/noir-test-contracts.js/Child';
@@ -40,9 +40,13 @@ describe('e2e_2_pxes', () => {
 
     // Deploy accountB via walletB.
     ({ wallet: walletB, teardown: teardownB } = await setupPXEServiceAndGetWallet(aztecNode, {}, undefined, true));
-    const accountB = await walletB.createSchnorrAccount(initialFundedAccounts[1].secret, initialFundedAccounts[1].salt);
-    accountBAddress = accountB.getAddress();
-    await accountB.deploy().wait();
+    const accountBManager = await walletB.createSchnorrAccount(
+      initialFundedAccounts[1].secret,
+      initialFundedAccounts[1].salt,
+    );
+    accountBAddress = accountBManager.getAddress();
+    const accontBDeployMethod = await accountBManager.getDeployMethod();
+    await accontBDeployMethod.send({ from: accountBAddress }).wait();
 
     /*TODO(post-honk): We wait 5 seconds for a race condition in setting up two nodes.
      What is a more robust solution? */
@@ -183,9 +187,10 @@ describe('e2e_2_pxes', () => {
 
     // setup an account that is shared across PXEs
     const sharedAccount = initialFundedAccounts[2];
-    const sharedAccountOnA = await walletA.createSchnorrAccount(sharedAccount.secret, sharedAccount.salt);
-    await sharedAccountOnA.deploy().wait();
-    const sharedAccountAddress = sharedAccountOnA.getAddress();
+    const sharedAccountOnAManager = await walletA.createSchnorrAccount(sharedAccount.secret, sharedAccount.salt);
+    const sharedAccountOnADeployMethod = await sharedAccountOnAManager.getDeployMethod();
+    await sharedAccountOnADeployMethod.send({ from: AztecAddress.ZERO }).wait();
+    const sharedAccountAddress = sharedAccountOnAManager.getAddress();
 
     // Register the shared account on walletB.
     await walletB.createSchnorrAccount(sharedAccount.secret, sharedAccount.salt);

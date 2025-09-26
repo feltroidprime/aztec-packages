@@ -41,17 +41,17 @@ export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
     return this.paymentMethod.getAsset();
   }
 
-  async getExecutionPayload(gasSettings: GasSettings): Promise<ExecutionPayload> {
+  async getExecutionPayload(): Promise<ExecutionPayload> {
     // Get the execution payload for the fee, it includes the calls and potentially authWitnesses
-    const { calls: feeCalls, authWitnesses: feeAuthwitnesses } =
-      await this.paymentMethod.getExecutionPayload(gasSettings);
+    const { calls: feeCalls, authWitnesses: feeAuthwitnesses } = await this.paymentMethod.getExecutionPayload();
     // Encode the calls for the fee
     const feePayer = await this.paymentMethod.getFeePayer();
     const isFeePayer = feePayer.equals(this.accountAddress);
+    const endSetup = feeCalls.length === 0;
     const feeEncodedCalls = await EncodedAppEntrypointCalls.create(feeCalls);
 
     // Get the entrypoint args
-    const args = [feeEncodedCalls, isFeePayer, false];
+    const args = [feeEncodedCalls, isFeePayer, endSetup, false];
     const feePaymentArtifact =
       typeof this.feePaymentNameOrArtifact === 'string'
         ? getFunctionArtifactByName(this.artifact, this.feePaymentNameOrArtifact)

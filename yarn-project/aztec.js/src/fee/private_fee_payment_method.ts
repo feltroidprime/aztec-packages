@@ -22,7 +22,7 @@ export class PrivateFeePaymentMethod implements FeePaymentMethod {
     private paymentContract: AztecAddress,
 
     /**
-     * An auth witness provider to authorize fee payments
+     * Address of the account that will pay the fee
      */
     private sender: AztecAddress,
 
@@ -30,6 +30,10 @@ export class PrivateFeePaymentMethod implements FeePaymentMethod {
      * A wallet to perform the simulation to get the accepted asset
      */
     private wallet: Wallet,
+    /**
+     * Gas settings used to compute the maximum fee the user is willing to pay
+     */
+    private gasSettings: GasSettings,
     /**
      * If true, the max fee will be set to 1.
      * TODO(#7694): Remove this param once the lacking feature in TXE is implemented.
@@ -91,10 +95,10 @@ export class PrivateFeePaymentMethod implements FeePaymentMethod {
    * @param gasSettings - The gas settings.
    * @returns An execution payload that contains the required function calls and auth witnesses.
    */
-  async getExecutionPayload(gasSettings: GasSettings): Promise<ExecutionPayload> {
+  async getExecutionPayload(): Promise<ExecutionPayload> {
     // We assume 1:1 exchange rate between fee juice and token. But in reality you would need to convert feeLimit
     // (maxFee) to be in token denomination.
-    const maxFee = this.setMaxFeeToOne ? Fr.ONE : gasSettings.getFeeLimit();
+    const maxFee = this.setMaxFeeToOne ? Fr.ONE : this.gasSettings.getFeeLimit();
     const txNonce = Fr.random();
 
     const witness = await this.wallet.createAuthWit(this.sender, {

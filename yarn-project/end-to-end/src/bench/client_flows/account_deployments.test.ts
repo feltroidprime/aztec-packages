@@ -1,6 +1,15 @@
 import { EcdsaRAccountContractArtifact } from '@aztec/accounts/ecdsa';
-import { AztecAddress, type DeployOptions, Fr, type Wallet, publishContractClass } from '@aztec/aztec.js';
+import {
+  AztecAddress,
+  type AztecNode,
+  type DeployAccountOptions,
+  type DeployOptions,
+  Fr,
+  type Wallet,
+  publishContractClass,
+} from '@aztec/aztec.js';
 import type { SponsoredFPCContract } from '@aztec/noir-contracts.js/SponsoredFPC';
+import { GasSettings } from '@aztec/stdlib/gas';
 import type { TestWallet } from '@aztec/test-wallet/server';
 
 import { jest } from '@jest/globals';
@@ -13,6 +22,9 @@ jest.setTimeout(300_000);
 describe('Deployment benchmark', () => {
   const t = new ClientFlowsBenchmark('deployments');
 
+  // The node our wallets are connected to
+  let aztecNode: AztecNode;
+
   let adminWallet: Wallet;
   // The admin that aids in the setup of the test
   let adminAddress: AztecAddress;
@@ -21,12 +33,12 @@ describe('Deployment benchmark', () => {
   // Benchmarking configuration
   const config = t.config.accountDeployments;
   // Benchmarking user's Wallet
-  let userWallet: Wallet;
+  let userWallet: TestWallet;
 
   beforeAll(async () => {
     await t.applyBaseSnapshots();
     await t.applyDeploySponsoredFPCSnapshot();
-    ({ adminWallet, adminAddress, sponsoredFPC, userWallet } = await t.setup());
+    ({ adminWallet, adminAddress, sponsoredFPC, aztecNode, userWallet } = await t.setup());
     // Ensure the ECDSAR1 contract is already registered, to avoid benchmarking an extra call to the ContractClassRegistry
     // The typical interaction would be for a user to deploy an account contract that is already registered in the
     // network.
@@ -46,7 +58,7 @@ describe('Deployment benchmark', () => {
     return describe(`Deployment benchmark for ${accountType}`, () => {
       function deploymentTest(benchmarkingPaymentMethod: BenchmarkingFeePaymentMethod) {
         return it(`Deploys a ${accountType} account contract, pays using ${benchmarkingPaymentMethod}`, async () => {
-          const benchysAccountManager = await t.createBenchmarkingAccountManager(userWallet as TestWallet, accountType);
+          const benchysAccountManager = await t.createBenchmarkingAccountManager(userWallet, accountType);
 
           if (benchmarkingPaymentMethod === 'sponsored_fpc') {
             await userWallet.registerContract(sponsoredFPC);
@@ -56,21 +68,23 @@ describe('Deployment benchmark', () => {
 
           const deploymentInteraction = await benchysAccountManager.getDeployMethod();
 
-          const paymentMethod = t.paymentMethods[benchmarkingPaymentMethod];
-          const wrappedPaymentMethod = await benchysAccountManager.getSelfPaymentMethod(
-            await paymentMethod.forWallet(userWallet, benchysAddress),
-          );
-          const fee = { paymentMethod: wrappedPaymentMethod };
+          const paymentMethodManager = await t.paymentMethods[benchmarkingPaymentMethod];
+          const paymentMethod = await paymentMethodManager.forWallet(userWallet, benchysAddress);
+          const baseFeePadding = 0.5;
+          const maxFeesPerGas = (await aztecNode.getCurrentBaseFees()).mul(1 + baseFeePadding);
+          const gasSettings = GasSettings.default({ maxFeesPerGas });
+
           // Publicly deploy the contract, but skip the class registration as that is the
           // "typical" use case
-          const options: DeployOptions = {
+          const options: DeployAccountOptions = {
             from: AztecAddress.ZERO, // Self deployment
-            fee,
-            universalDeploy: true,
             skipClassPublication: true,
             skipInstancePublication: false,
             skipInitialization: false,
-            contractAddressSalt: new Fr(benchysAccountManager.salt),
+            fee: {
+              paymentMethod,
+              gasSettings,
+            },
           };
 
           await captureProfile(
@@ -83,7 +97,7 @@ describe('Deployment benchmark', () => {
               2 + // ContractClassRegistry assert_class_id_is_published + kernel inner
               2 + // Account constructor + kernel inner
               2 + // Account entrypoint (wrapped fee payload) + kernel inner
-              paymentMethod.circuits + // Payment method circuits
+              paymentMethodManager.circuits + // Payment method circuits
               1 + // Kernel reset
               1 + // Kernel tail
               1, // Kernel hiding

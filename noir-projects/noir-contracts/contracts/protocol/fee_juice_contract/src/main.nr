@@ -5,6 +5,7 @@ use dep::aztec::macros::aztec;
 #[aztec]
 pub contract FeeJuice {
     use dep::aztec::{
+        context::private_context::PrivateContext,
         macros::{functions::{internal, private, public, view}, storage::storage},
         protocol_types::{
             address::{AztecAddress, EthAddress},
@@ -24,8 +25,14 @@ pub contract FeeJuice {
         balances: Map<AztecAddress, PublicMutable<u128, Context>, Context>,
     }
 
-    #[private]
-    fn claim(to: AztecAddress, amount: u128, secret: Field, message_leaf_index: Field) {
+    #[contract_library_method]
+    fn claim_helper(
+        context: &mut PrivateContext,
+        to: AztecAddress,
+        amount: u128,
+        secret: Field,
+        message_leaf_index: Field,
+    ) {
         let content_hash = get_bridge_gas_msg_hash(to, amount);
         let portal_address = EthAddress::from_field(FEE_JUICE_ADDRESS.to_field());
         assert(!portal_address.is_zero());
@@ -35,9 +42,23 @@ pub contract FeeJuice {
 
         // TODO(palla/gas) Emit an unencrypted log to announce which L1 to L2 message has been claimed
         // Otherwise, we cannot trace L1 deposits to their corresponding claims on L2
-        FeeJuice::at(context.this_address())._increase_public_balance(to, amount).enqueue(
-            &mut context,
-        );
+        FeeJuice::at(context.this_address())._increase_public_balance(to, amount).enqueue(context);
+    }
+
+    #[private]
+    fn claim(to: AztecAddress, amount: u128, secret: Field, message_leaf_index: Field) {
+        claim_helper(&mut context, to, amount, secret, message_leaf_index);
+    }
+
+    #[private]
+    fn claim_and_end_setup(
+        to: AztecAddress,
+        amount: u128,
+        secret: Field,
+        message_leaf_index: Field,
+    ) {
+        claim_helper(&mut context, to, amount, secret, message_leaf_index);
+        context.end_setup();
     }
 
     #[public]

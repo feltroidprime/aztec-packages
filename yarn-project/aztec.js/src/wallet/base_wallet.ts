@@ -84,9 +84,10 @@ export abstract class BaseWallet implements Wallet {
     feeOptions: FeeOptions,
   ): Promise<TxExecutionRequest> {
     const isFeePayer = feeOptions.paymentMethod ? from.equals(await feeOptions.paymentMethod.getFeePayer()) : false;
-    const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
+    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
+    const endSetup = !!feeExecutionPayload && feeExecutionPayload.calls.length === 0;
+    const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer, endSetup };
     const fromAccount = await this.getAccountFromAddress(from);
-    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
     const combinedExecutionPayload = mergeExecutionPayloads([
       feeExecutionPayload ?? ExecutionPayload.empty(),
       executionPayload,

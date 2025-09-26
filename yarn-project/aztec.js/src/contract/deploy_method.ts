@@ -37,7 +37,7 @@ import type {
  * Allows specifying a contract address salt and different options to tweak contract publication
  * and initialization
  */
-export type RequestDeployMethodOptions = RequestMethodOptions & {
+export type RequestDeployOptions = RequestMethodOptions & {
   /** An optional salt value used to deterministically calculate the contract address. */
   contractAddressSalt?: Fr;
   /**
@@ -56,7 +56,7 @@ export type RequestDeployMethodOptions = RequestMethodOptions & {
 /**
  * Extends the deployment options with the required parameters to send the transaction
  */
-export type DeployOptions = Omit<RequestDeployMethodOptions, 'deployer'> & {
+export type DeployOptions = Omit<RequestDeployOptions, 'deployer'> & {
   /**
    * Set to true to *not* include the sender in the address computation. This option
    * is mutually exclusive with "deployer"
@@ -125,7 +125,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @remarks This method does not have the same return type as the `request` in the ContractInteraction object,
    * it returns a promise for an array instead of a function call directly.
    */
-  public async request(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
+  public async request(options?: RequestDeployOptions): Promise<ExecutionPayload> {
     const publication = await this.getPublicationExecutionPayload(options);
 
     // TODO: Should we add the contracts to the DB here, or once the tx has been sent or mined?
@@ -161,7 +161,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * Adds this contract to the PXE and returns the Contract object.
    * @param options - Deployment options.
    */
-  public async register(options?: RequestDeployMethodOptions): Promise<TContract> {
+  public async register(options?: RequestDeployOptions): Promise<TContract> {
     const instance = await this.getInstance(options);
     await this.wallet.registerContract(instance, this.artifact);
     return this.postDeployCtor(instance.address, this.wallet);
@@ -175,7 +175,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - Contract creation options.
    * @returns An execution payload with potentially calls (and bytecode capsule) to the class registry and instance registry.
    */
-  protected async getPublicationExecutionPayload(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
+  protected async getPublicationExecutionPayload(options?: RequestDeployOptions): Promise<ExecutionPayload> {
     const calls: ExecutionPayload[] = [];
 
     // Set contract instance object so it's available for populating the DeploySendTx object
@@ -222,7 +222,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - Deployment options.
    * @returns - An array of function calls.
    */
-  protected async getInitializationExecutionPayload(options?: RequestDeployMethodOptions): Promise<ExecutionPayload> {
+  protected async getInitializationExecutionPayload(options?: RequestDeployOptions): Promise<ExecutionPayload> {
     const executionsPayloads: ExecutionPayload[] = [];
     if (this.constructorArtifact && !options?.skipInitialization) {
       const { address } = await this.getInstance(options);
@@ -259,7 +259,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    * @param options - An object containing various initialization and publication options.
    * @returns An instance object.
    */
-  public async getInstance(options?: RequestDeployMethodOptions): Promise<ContractInstanceWithAddress> {
+  public async getInstance(options?: RequestDeployOptions): Promise<ContractInstanceWithAddress> {
     if (!this.instance) {
       this.instance = await getContractInstanceFromInstantiationParams(this.artifact, {
         constructorArgs: this.args,
@@ -272,7 +272,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     return this.instance;
   }
 
-  private convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployMethodOptions {
+  protected convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployOptions {
     return {
       ...options,
       deployer: !options?.universalDeploy ? options.from : undefined,

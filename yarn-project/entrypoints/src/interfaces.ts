@@ -1,6 +1,5 @@
 import type { Fr } from '@aztec/foundation/fields';
 import type { AuthWitness } from '@aztec/stdlib/auth-witness';
-import type { AztecAddress } from '@aztec/stdlib/aztec-address';
 import type { GasSettings } from '@aztec/stdlib/gas';
 import type { TxExecutionRequest } from '@aztec/stdlib/tx';
 
@@ -19,6 +18,7 @@ export type TxExecutionOptions = {
    */
   txNonce?: Fr;
   isFeePayer: boolean;
+  endSetup: boolean;
 };
 
 /**

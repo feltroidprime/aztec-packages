@@ -25,6 +25,10 @@ export class PublicFeePaymentMethod implements FeePaymentMethod {
      * An auth witness provider to authorize fee payments
      */
     protected sender: AztecAddress,
+    /**
+     * Gas settings used to compute the maximum fee the user is willing to pay
+     */
+    private gasSettings: GasSettings,
 
     /**
      * A wallet to perform the simulation to get the accepted asset
@@ -86,9 +90,9 @@ export class PublicFeePaymentMethod implements FeePaymentMethod {
    * @param gasSettings - The gas settings.
    * @returns An execution payload that contains the required function calls.
    */
-  async getExecutionPayload(gasSettings: GasSettings): Promise<ExecutionPayload> {
+  async getExecutionPayload(): Promise<ExecutionPayload> {
     const txNonce = Fr.random();
-    const maxFee = gasSettings.getFeeLimit();
+    const maxFee = this.gasSettings.getFeeLimit();
 
     const intent = {
       caller: this.paymentContract,

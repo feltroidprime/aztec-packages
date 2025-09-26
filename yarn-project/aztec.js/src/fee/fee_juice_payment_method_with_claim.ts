@@ -23,13 +23,13 @@ export class FeeJuicePaymentMethodWithClaim extends FeeJuicePaymentMethod {
    * @returns An execution payload that just contains the claim function call.
    */
   override async getExecutionPayload(): Promise<ExecutionPayload> {
-    const selector = await FunctionSelector.fromSignature('claim((Field),u128,Field,Field)');
+    const selector = await FunctionSelector.fromSignature('claim_and_end_setup((Field),u128,Field,Field)');
 
     return new ExecutionPayload(
       [
         {
           to: ProtocolContractAddress.FeeJuice,
-          name: 'claim',
+          name: 'claim_and_end_setup',
           selector,
           isStatic: false,
           args: [

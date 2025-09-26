@@ -201,12 +201,13 @@ export abstract class BaseTestWallet extends BaseWallet {
       const feeOptions = opts.fee?.estimateGas
         ? await this.getFeeOptionsForGasEstimation(opts.from, opts.fee)
         : await this.getDefaultFeeOptions(opts.from, opts.fee);
+      const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
       const isFeePayer = feeOptions.paymentMethod
         ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer())
         : false;
-      const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer };
+      const endSetup = !!feeExecutionPayload && feeExecutionPayload.calls.length === 0;
+      const executionOptions = { txNonce: Fr.random(), cancellable: false, endSetup, isFeePayer };
       const { account: fromAccount, instance, artifact } = await this.getFakeAccountDataFor(opts.from);
-      const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
       const combinedExecutionPayload = mergeExecutionPayloads([
         feeExecutionPayload ?? ExecutionPayload.empty(),
         executionPayload,

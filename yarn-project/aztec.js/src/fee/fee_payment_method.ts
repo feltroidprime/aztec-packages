@@ -11,10 +11,9 @@ export interface FeePaymentMethod {
   /**
    * Returns the data to be added to the final execution request
    * to pay the fee in the given asset
-   * @param gasSettings - The gas limits and max fees.
    * @returns The function calls to pay the fee.
    */
-  getExecutionPayload(gasSettings: GasSettings): Promise<ExecutionPayload>;
+  getExecutionPayload(): Promise<ExecutionPayload>;
   /**
    * The expected fee payer for this tx.
    */

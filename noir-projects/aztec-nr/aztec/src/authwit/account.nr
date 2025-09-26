@@ -33,13 +33,21 @@ impl AccountActions<&mut PrivateContext> {
      * @param app_payload The payload that contains the calls to be executed in the app phase.
      */
     // docs:start:entrypoint
-    pub fn entrypoint(self, app_payload: AppPayload, is_fee_payer: bool, cancellable: bool) {
+    pub fn entrypoint(
+        self,
+        app_payload: AppPayload,
+        is_fee_payer: bool,
+        end_setup: bool,
+        cancellable: bool,
+    ) {
         let valid_fn = self.is_valid_impl;
 
         assert(valid_fn(self.context, app_payload.hash()));
 
         if is_fee_payer {
             self.context.set_as_fee_payer();
+        }
+        if end_setup {
             self.context.end_setup();
         }
         app_payload.execute_calls(self.context);

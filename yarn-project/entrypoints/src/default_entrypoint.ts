@@ -19,7 +19,7 @@ export class DefaultEntrypoint implements EntrypointInterface {
     gasSettings: GasSettings,
     options: TxExecutionOptions,
   ): Promise<TxExecutionRequest> {
-    if (options.txNonce || options.cancellable !== undefined) {
+    if (options.txNonce || options.cancellable !== undefined || options.isFeePayer || options.endSetup) {
       throw new Error('TxExecutionOptions are not supported in DefaultEntrypoint');
     }
     // Initial request with calls, authWitnesses and capsules

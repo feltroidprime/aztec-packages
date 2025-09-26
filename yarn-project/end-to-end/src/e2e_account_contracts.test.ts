@@ -64,16 +64,13 @@ const itShouldBehaveLikeAnAccountContract = (
       ({ logger, teardown, aztecNode } = await setup(0, { initialFundedAccounts: [accountData] }));
       wallet = await TestWalletInternals.create(aztecNode);
 
-      const accountManager = await AccountManager.create(wallet, wallet.getPxe(), secret, accountContract, salt);
+      const accountManager = await AccountManager.create(wallet, secret, accountContract, salt);
       completeAddress = await accountManager.getCompleteAddress();
       if (await accountManager.hasInitializer()) {
         // The account is pre-funded and can pay for its own fee.
         const paymentMethod = new FeeJuicePaymentMethod(address);
         await accountManager.deploy({ fee: { paymentMethod } }).wait();
-      } else {
-        await accountManager.register();
       }
-
       wallet.replaceAccountAt(await accountManager.getAccount(), address);
 
       child = await ChildContract.deploy(wallet).send({ from: address }).deployed();

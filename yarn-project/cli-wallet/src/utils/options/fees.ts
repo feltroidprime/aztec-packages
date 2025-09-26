@@ -1,4 +1,5 @@
 import {
+  type AztecNode,
   type FeeOptions,
   type FeePaymentMethod,
   type FieldsOf,
@@ -13,9 +14,8 @@ import { Gas, GasFees, GasSettings } from '@aztec/stdlib/gas';
 import { Option } from 'commander';
 
 import type { WalletDB } from '../../storage/wallet_db.js';
+import { BASE_FEE_PADDING } from '../wallet.js';
 import { aliasedAddressParser } from './options.js';
-
-export const SELF_DEPLOYMENT_BASE_FEE_PADDING = 0.5;
 
 export type RawCliFeeArgs = {
   estimateGasOnly: boolean;
@@ -122,7 +122,7 @@ export function parsePaymentMethod(
   allowCustomFeePayer: boolean,
   log: LogFn,
   db?: WalletDB,
-): (wallet: Wallet, from: AztecAddress) => Promise<FeePaymentMethod> {
+): (wallet: Wallet, from: AztecAddress, gasSettings: GasSettings) => Promise<FeePaymentMethod> {
   const parsed = payment.split(',').reduce(
     (acc, item) => {
       const [dimension, value] = item.split('=');
@@ -146,7 +146,7 @@ export function parsePaymentMethod(
     return AztecAddress.fromString(parsed.asset);
   };
 
-  return async (wallet: Wallet, from: AztecAddress) => {
+  return async (wallet: Wallet, from: AztecAddress, gasSettings: GasSettings) => {
     switch (parsed.method) {
       case 'fee_juice': {
         if (parsed.claim || (parsed.claimSecret && parsed.claimAmount && parsed.messageLeafIndex)) {
@@ -183,14 +183,14 @@ export function parsePaymentMethod(
         const asset = getAsset();
         log(`Using public fee payment with asset ${asset} via paymaster ${fpc}`);
         const { PublicFeePaymentMethod } = await import('@aztec/aztec.js/fee');
-        return new PublicFeePaymentMethod(fpc, from, wallet);
+        return new PublicFeePaymentMethod(fpc, from, gasSettings, wallet);
       }
       case 'fpc-private': {
         const fpc = getFpc();
         const asset = getAsset();
         log(`Using private fee payment with asset ${asset} via paymaster ${fpc}`);
         const { PrivateFeePaymentMethod } = await import('@aztec/aztec.js/fee');
-        return new PrivateFeePaymentMethod(fpc, from, wallet);
+        return new PrivateFeePaymentMethod(fpc, from, wallet, gasSettings);
       }
       case 'fpc-sponsored': {
         const sponsor = getFpc();
@@ -251,12 +251,18 @@ export function parseGasFees(gasFees: string): GasFees {
 export class CLIFeeArgs {
   constructor(
     public estimateOnly: boolean,
-    private paymentMethod: (wallet: Wallet, feePayer: AztecAddress) => Promise<FeePaymentMethod>,
-    private gasSettings: Partial<FieldsOf<GasSettings>>,
+    private paymentMethod: (
+      wallet: Wallet,
+      feePayer: AztecAddress,
+      gasSettings: GasSettings,
+    ) => Promise<FeePaymentMethod>,
+    private gasSettings: GasSettings,
   ) {}
 
-  async toWalletFeeOptions(wallet: Wallet, from: AztecAddress): Promise<WalletFeeOptions> {
-    const paymentMethod = await this.paymentMethod(wallet, from);
+  async toWalletFeeOptions(node: AztecNode, wallet: Wallet, from: AztecAddress): Promise<WalletFeeOptions> {
+    const maxFeesPerGas = (await node.getCurrentBaseFees()).mul(1 + BASE_FEE_PADDING);
+    const gasSettings = GasSettings.from({ ...this.gasSettings, maxFeesPerGas });
+    const paymentMethod = await this.paymentMethod(wallet, from, gasSettings);
     let feePayer = await paymentMethod?.getFeePayer();
     let paymentAsset;
     try {

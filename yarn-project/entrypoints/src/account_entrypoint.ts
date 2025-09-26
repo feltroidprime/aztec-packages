@@ -29,14 +29,14 @@ export class DefaultAccountEntrypoint implements EntrypointInterface {
     // Initial request with calls, authWitnesses and capsules
     const { calls, authWitnesses, capsules, extraHashedArgs } = exec;
     // Global tx options
-    const { cancellable, txNonce, isFeePayer } = options;
+    const { cancellable, txNonce, isFeePayer, endSetup } = options;
     // Encode the calls for the app
     const encodedCalls = await EncodedAppEntrypointCalls.create(calls, txNonce);
 
     // Obtain the entrypoint hashed args, built from the app and fee encoded calls
     const abi = this.getEntrypointAbi();
     const entrypointHashedArgs = await HashedValues.fromArgs(
-      encodeArguments(abi, [encodedCalls, !!isFeePayer, !!cancellable]),
+      encodeArguments(abi, [encodedCalls, !!isFeePayer, !!endSetup, !!cancellable]),
     );
 
     // Generate the combined payload auth witness, by signing the hash of the combined payload
@@ -109,6 +109,7 @@ export class DefaultAccountEntrypoint implements EntrypointInterface {
           visibility: 'public',
         },
         { name: 'is_fee_payer', type: { kind: 'boolean' } },
+        { name: 'end_setup', type: { kind: 'boolean' } },
         { name: 'cancellable', type: { kind: 'boolean' } },
       ],
       returnTypes: [],

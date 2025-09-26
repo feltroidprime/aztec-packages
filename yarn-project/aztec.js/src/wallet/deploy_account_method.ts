@@ -12,7 +12,7 @@ import type { ContractBase } from '../contract/contract_base.js';
 import {
   DeployMethod,
   type DeployOptions,
-  type RequestDeployMethodOptions,
+  type RequestDeployOptions,
   type SimulateDeployOptions,
 } from '../contract/deploy_method.js';
 import { DeployProvenTx } from '../contract/deploy_proven_tx.js';
@@ -31,19 +31,18 @@ import type { Wallet } from './index.js';
 
 export type EmbeddedFeePaymentMethodOptions = {
   paymentMethod: FeePaymentMethod;
-  gasSettings: GasSettings | Partial<FieldsOf<GasSettings>>;
 };
 
-export type RequestDeployAccountOptions = Omit<RequestDeployMethodOptions, 'contractAddressSalt' | 'deployer'> & {
-  fee?: EmbeddedFeePaymentMethodOptions;
+export type RequestDeployAccountOptions = Omit<RequestDeployOptions, 'contractAddressSalt'> & {
+  fee?: EmbeddedFeePaymentMethodOptions & { gasSettings?: Partial<FieldsOf<GasSettings>> };
 };
 
 export type DeployAccountOptions = Omit<DeployOptions, 'contractAddressSalt' | 'fee' | 'universalDeploy'> & {
-  fee?: EmbeddedFeePaymentMethodOptions;
+  fee?: EmbeddedFeePaymentMethodOptions & { gasSettings?: Partial<FieldsOf<GasSettings>> };
 };
 
 export type SimulateDeployAccountOptions = Omit<SimulateDeployOptions, 'contractAddressSalt' | 'fee'> & {
-  fee?: SimulationUserFeeOptions & { paymentMethod?: FeePaymentMethod };
+  fee?: SimulationUserFeeOptions & Partial<EmbeddedFeePaymentMethodOptions>;
 };
 
 export class DeployAccountMethod<TContract extends ContractBase = Contract> extends DeployMethod<TContract> {
@@ -91,22 +90,26 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    * it returns a promise for an array instead of a function call directly.
    */
   public override async request(opts?: RequestDeployAccountOptions): Promise<ExecutionPayload> {
-    const optionsWithDefaults: RequestDeployMethodOptions = {
+    const optionsWithDefaults: RequestDeployOptions = {
       ...opts,
+      // Regardless of whom sends the transaction, account contracts
+      // are always deployed as universalDeployment: true
+      deployer: undefined,
       contractAddressSalt: new Fr(this.salt),
       skipClassPublication: opts?.skipClassPublication ?? true,
       skipInstancePublication: opts?.skipInstancePublication ?? true,
       skipInitialization: opts?.skipInitialization ?? false,
     };
     let executionPayload = await super.request(optionsWithDefaults);
-    if (opts?.fee && opts?.fee.paymentMethod) {
+    // If this is a self-deployment, manage the fee accordingly
+    if (opts?.deployer === AztecAddress.ZERO) {
+      if (!opts?.fee) {
+        throw new Error('In order to perform a self deployment, the fee object must be populated');
+      }
       const feePaymentMethod = this.getSelfFeePaymentMethod(opts.fee.paymentMethod);
-      executionPayload = mergeExecutionPayloads([
-        executionPayload,
-        // Move the fee payment payload to the end, after the account contract is already constructed
-        // TODO: ensure gasSettings is fully populated here
-        await feePaymentMethod.getExecutionPayload(opts.fee.gasSettings as GasSettings),
-      ]);
+      executionPayload = mergeExecutionPayloads([executionPayload, await feePaymentMethod.getExecutionPayload()]);
+    } else if (opts?.fee) {
+      throw new Error('Fee payment method cannot be set in delegated deployments');
     }
     return executionPayload;
   }
@@ -129,7 +132,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
    * @returns An object containing the function return value and profile result.
    */
   public override async profile(options: DeployAccountOptions & ProfileMethodOptions): Promise<TxProfileResult> {
-    const executionPayload = await this.request(options);
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
     const profileOptions = {
       ...options,
       ...this.convertDeployAccountOptionsToDeployOptions(options),
@@ -154,7 +157,7 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
   }
 
   override async proveInternal(options: DeployAccountOptions): Promise<TxProvingResult> {
-    const executionPayload = await this.request(options);
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
     return await this.wallet.proveTx(executionPayload, this.convertDeployAccountOptionsToDeployOptions(options));
   }
 
@@ -177,10 +180,11 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
   protected convertSimulateDeployAccountOptionsToRequestOptions(options: SimulateDeployAccountOptions) {
     return {
       ...options,
+      deployer: options.from,
       fee: options.fee?.paymentMethod
         ? {
             paymentMethod: options.fee?.paymentMethod,
-            gasSettings: options.fee.gasSettings as GasSettings,
+            gasSettings: options.fee.gasSettings,
           }
         : undefined,
     };

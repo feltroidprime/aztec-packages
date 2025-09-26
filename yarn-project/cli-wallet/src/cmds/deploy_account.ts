@@ -4,7 +4,7 @@ import type { LogFn, Logger } from '@aztec/foundation/log';
 import { GasSettings } from '@aztec/stdlib/gas';
 
 import { DEFAULT_TX_TIMEOUT_S } from '../utils/cli_wallet_and_node_wrapper.js';
-import { type CLIFeeArgs, SELF_DEPLOYMENT_BASE_FEE_PADDING } from '../utils/options/fees.js';
+import { type CLIFeeArgs } from '../utils/options/fees.js';
 import { printProfileResult } from '../utils/profiling.js';
 import type { CLIWallet } from '../utils/wallet.js';
 
@@ -59,11 +59,8 @@ export async function deployAccount(
   };
 
   if (!delegatedDeployment) {
-    const maxFeesPerGas =
-      gasSettings?.maxFeesPerGas ?? (await aztecNode.getCurrentBaseFees()).mul(1 + SELF_DEPLOYMENT_BASE_FEE_PADDING);
     deployAccountOpts.fee = {
       paymentMethod,
-      gasSettings: GasSettings.default({ ...gasSettings, maxFeesPerGas }),
     };
   }
 

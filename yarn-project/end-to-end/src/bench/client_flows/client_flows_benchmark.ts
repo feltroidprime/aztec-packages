@@ -348,8 +348,9 @@ export class ClientFlowsBenchmark {
     const benchysAccount = await benchysAccountManager.getAccount();
     const benchysAddress = benchysAccountManager.getAddress();
     const claim = await this.feeJuiceBridgeTestHarness.prepareTokensOnL1(benchysAddress);
-    const paymentMethod = new FeeJuicePaymentMethodWithClaim(benchysAddress, claim);
-    await benchysAccountManager.deploy({ fee: { paymentMethod } }).wait();
+    this.adminWallet.setFeePaymentMethod(new FeeJuicePaymentMethodWithClaim(benchysAddress, claim));
+    const behchysDeployMethod = await benchysAccountManager.getDeployMethod();
+    await behchysDeployMethod.send({ from: this.adminAddress }).wait();
     // Register benchy on the user's Wallet, where we're going to be interacting from
     const accountManager = await this.userWallet.createAccount({
       secret: benchysAccount.getSecretKey(),

@@ -19,7 +19,6 @@ aztec-wallet deploy counter_contract@Counter --init initialize --args 0 accounts
 aztec-wallet send increment -ca counter --args accounts:test0 -f test0
 # docs:end:force-two-blocks
 
-
 section "Deploy main account claiming the fee juice, use it later"
 
 # docs:start:claim-deploy-account
