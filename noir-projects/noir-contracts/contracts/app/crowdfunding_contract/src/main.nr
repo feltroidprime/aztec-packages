@@ -83,7 +83,7 @@ pub contract Crowdfunding {
         // contract by proving that the hash of this note exists in the note hash tree.
         let note = UintNote::new(amount, donor);
 
-        // We don't constrain encryption because the donor is sending the note to himself. Hence by performing
+        // We don't constrain encryption because the donor is sending the note to himself. And hence by performing
         // encryption incorrectly would harm himself only.
         storage.donation_receipts.at(donor).insert(note).emit(
             &mut context,

@@ -24,8 +24,8 @@ use dep::aztec::{
 // macro support is expanded.
 
 /// A private note representing a numeric value associated to an account (e.g. a token balance).
-/// Deserialize trait is derived here since in some contracts we are directly returning a UintNote from a contract
-/// function and macros require Deserialize trait to be derived when this is the case.
+/// Note: Deserialize trait implementation is derived here since in some contracts we are directly returning a UintNote
+/// from a contract function and macros require Deserialize to be derived when this is the case.
 #[derive(Deserialize, Eq, Serialize, Packable)]
 #[custom_note]
 pub struct UintNote {
