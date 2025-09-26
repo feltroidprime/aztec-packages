@@ -136,7 +136,7 @@ describe('e2e_crowdfunding_and_claim', () => {
     };
   };
 
-  it.only('full donor flow', async () => {
+  it('full donor flow', async () => {
     const donationAmount = 1000n;
 
     // 1) We create an authwit so that the Crowdfunding contract can transfer donor's DNT and donate
@@ -148,23 +148,12 @@ describe('e2e_crowdfunding_and_claim', () => {
         0,
       );
       const witness = await wallet.createAuthWit(donor1Address, { caller: crowdfundingContract.address, action });
-      const donateTxReceipt = await crowdfundingContract.methods
+      await crowdfundingContract.methods
         .donate(donationAmount)
         .send({ from: donor1Address, authWitnesses: [witness] })
         .wait();
 
       uintNote = await crowdfundingContract.methods.get_donation_note(donor1Address).simulate({ from: donor1Address });
-
-      // // Get the notes emitted by the Crowdfunding contract and check that only 1 was emitted (the UintNote)
-      // const notes = await wallet.getNotes({
-      //   txHash: donateTxReceipt.txHash,
-      //   contractAddress: crowdfundingContract.address,
-      // });
-      // const filteredNotes = notes.filter(x => x.contractAddress.equals(crowdfundingContract.address));
-      // expect(filteredNotes!.length).toEqual(1);
-
-      // Set the UintNote in a format which can be passed to claim function
-      // uintNote = processUniqueNote(filteredNotes![0]);
     }
 
     // 2) We claim the reward token via the Claim contract
@@ -203,7 +192,7 @@ describe('e2e_crowdfunding_and_claim', () => {
     const donationAmount = 1000n;
 
     const donorAddress = donor2Address;
-    const unrelatedAdress = donor1Address;
+    const unrelatedAddress = donor1Address;
 
     // 1) We permit the crowdfunding contract to pull the donation amount from the donor's wallet, and we donate
 
@@ -233,7 +222,7 @@ describe('e2e_crowdfunding_and_claim', () => {
     // 2) We try to claim the reward token via the Claim contract with the unrelated wallet
     // docs:start:local-tx-fails
     await expect(
-      claimContract.methods.claim(anotherDonationNote, donorAddress).send({ from: unrelatedAdress }).wait(),
+      claimContract.methods.claim(anotherDonationNote, donorAddress).send({ from: unrelatedAddress }).wait(),
     ).rejects.toThrow('Note does not belong to the sender');
     // docs:end:local-tx-fails
   });
