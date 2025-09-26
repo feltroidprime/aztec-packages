@@ -28,8 +28,8 @@ import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import { TxProvingResult, TxSimulationResult } from '@aztec/stdlib/tx';
 import {
   FeeOptions,
-  SimulationUserFeeOptions,
-  UserFeeOptions,
+  SimulationInteractionFeeOptions,
+  InteractionFeeOptions,
 } from '@aztec/entrypoints/interfaces';
 import { GasSettings } from '@aztec/stdlib/gas';
 
@@ -71,23 +71,23 @@ export class EmbeddedWallet extends BaseWallet {
    * unless otherwise stated, which is why the address parameter
    * (who is paying the fee) is unused
    * @param _address - Unused
-   * @param userFeeOptions - User-provided fee options, which might be incomplete
+   * @param InteractionFeeOptions - User-provided fee options, which might be incomplete
    * @returns - Populated fee options that can be used to create a transaction execution request
    */
   override async getDefaultFeeOptions(
     _address: AztecAddress,
-    userFeeOptions: UserFeeOptions | undefined
+    InteractionFeeOptions: InteractionFeeOptions | undefined
   ): Promise<FeeOptions> {
     const maxFeesPerGas =
-      userFeeOptions?.gasSettings?.maxFeesPerGas ??
+      InteractionFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
     const sponsoredFPCContract =
       await EmbeddedWallet.#getSponsoredPFCContract();
     const paymentMethod =
-      userFeeOptions?.paymentMethod ??
+      InteractionFeeOptions?.paymentMethod ??
       new SponsoredFeePaymentMethod(sponsoredFPCContract.instance.address);
     const gasSettings: GasSettings = GasSettings.default({
-      ...userFeeOptions?.gasSettings,
+      ...InteractionFeeOptions?.gasSettings,
       maxFeesPerGas,
     });
     this.log.debug(`Using L2 gas settings`, gasSettings);

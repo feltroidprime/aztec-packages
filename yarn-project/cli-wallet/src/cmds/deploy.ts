@@ -1,4 +1,4 @@
-import { AztecAddress, ContractDeployer, type DeployOptions, Fr } from '@aztec/aztec.js';
+import { AztecAddress, type AztecNode, ContractDeployer, type DeployOptions, Fr } from '@aztec/aztec.js';
 import { encodeArgs, getContractArtifact, prettyPrintJSON } from '@aztec/cli/utils';
 import type { LogFn, Logger } from '@aztec/foundation/log';
 import { getAllFunctionAbis, getInitializer } from '@aztec/stdlib/abi';
@@ -11,6 +11,7 @@ import type { CLIWallet } from '../utils/wallet.js';
 
 export async function deploy(
   wallet: CLIWallet,
+  node: AztecNode,
   deployer: AztecAddress,
   artifactPath: string,
   json: boolean,
@@ -54,7 +55,7 @@ export async function deploy(
   }
 
   const deploy = contractDeployer.deploy(...args);
-  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, deployer);
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(node, wallet, deployer);
   wallet.setFeePaymentMethod(paymentMethod);
   const deployOpts: DeployOptions = {
     fee: { gasSettings },

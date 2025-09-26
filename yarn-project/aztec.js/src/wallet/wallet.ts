@@ -1,5 +1,6 @@
 import type { ExecutionPayload } from '@aztec/entrypoints/payload';
 import type { Fr } from '@aztec/foundation/fields';
+import type { FieldsOf } from '@aztec/foundation/types';
 import {
   AbiTypeSchema,
   type ContractArtifact,
@@ -15,7 +16,7 @@ import {
   ContractInstanceWithAddressSchema,
   type ContractInstantiationData,
 } from '@aztec/stdlib/contract';
-import { Gas } from '@aztec/stdlib/gas';
+import { Gas, GasSettings } from '@aztec/stdlib/gas';
 import {
   type ContractClassMetadata,
   type ContractMetadata,
@@ -40,6 +41,8 @@ import { z } from 'zod';
 
 import type { Contract } from '../contract/contract.js';
 import type {
+  FeeEstimationOptions,
+  GasSettingsOption,
   ProfileMethodOptions,
   SendMethodOptions,
   SimulateMethodOptions,
@@ -73,6 +76,15 @@ export type ChainInfo = {
   version: Fr;
 };
 
+export type WalletFeeOptions = {
+  /** Informs the wallet that the crafted tx already contains the necessary calls to pay for its fee */
+  includesPaymentMethod?: boolean;
+} & GasSettingsOption;
+
+export type SimulateOptions = Omit<SimulateMethodOptions, 'fee'> & { fee?: WalletFeeOptions & FeeEstimationOptions };
+export type ProfileOptions = Omit<ProfileMethodOptions, 'fee'> & { fee?: WalletFeeOptions };
+export type SendOptions = Omit<SendMethodOptions, 'fee'> & { fee?: WalletFeeOptions };
+
 /**
  * The wallet interface.
  */
@@ -86,15 +98,15 @@ export type Wallet = Pick<PXE, 'getContractClassMetadata' | 'getContractMetadata
     instanceData: AztecAddress | ContractInstanceWithAddress | ContractInstantiationData | ContractInstanceAndArtifact,
     artifact?: ContractArtifact,
   ): Promise<ContractInstanceWithAddress>;
-  simulateTx(exec: ExecutionPayload, opts: SimulateMethodOptions): Promise<TxSimulationResult>;
+  simulateTx(exec: ExecutionPayload, opts: SimulateOptions): Promise<TxSimulationResult>;
   simulateUtility(
     functionName: string,
     args: any[],
     to: AztecAddress,
     authwits?: AuthWitness[],
   ): Promise<UtilitySimulationResult>;
-  profileTx(exec: ExecutionPayload, opts: ProfileMethodOptions): Promise<TxProfileResult>;
-  proveTx(exec: ExecutionPayload, opts: SendMethodOptions): Promise<TxProvingResult>;
+  profileTx(exec: ExecutionPayload, opts: ProfileOptions): Promise<TxProfileResult>;
+  proveTx(exec: ExecutionPayload, opts: SendOptions): Promise<TxProvingResult>;
   sendTx(tx: Tx): Promise<TxHash>;
   createAuthWit(
     from: AztecAddress,
@@ -128,7 +140,7 @@ const ExecutionPayloadSchema = z.object({
   extraHashedArgs: z.array(HashedValues.schema),
 });
 
-const UserFeeOptionsSchema = z.object({
+const WalletFeeOptionsSchema = z.object({
   gasSettings: optional(
     z.object({
       gasLimits: optional(Gas.schema),
@@ -137,31 +149,32 @@ const UserFeeOptionsSchema = z.object({
       maxPriorityFeePerGas: optional(z.object({ feePerDaGas: schemas.BigInt, feePerL2Gas: schemas.BigInt })),
     }),
   ),
+  includesPaymentMethod: optional(z.boolean()),
 });
 
-const SimulationUserFeeOptionSchema = UserFeeOptionsSchema.extend({
+const WalletSimulationFeeOptionschema = WalletFeeOptionsSchema.extend({
   estimatedGasPadding: optional(z.number()),
   estimateGas: optional(z.boolean()),
 });
 
-const SendMethodOptionsSchema = z.object({
+const SendOptionsSchema = z.object({
   from: schemas.AztecAddress,
   authWitnesses: optional(z.array(AuthWitness.schema)),
   capsules: optional(z.array(Capsule.schema)),
-  fee: optional(UserFeeOptionsSchema),
+  fee: optional(WalletFeeOptionsSchema),
 });
 
-const SimulateMethodOptionsSchema = z.object({
+const SimulateOptionsSchema = z.object({
   from: schemas.AztecAddress,
   authWitnesses: optional(z.array(AuthWitness.schema)),
   capsules: optional(z.array(Capsule.schema)),
-  fee: optional(SimulationUserFeeOptionSchema),
+  fee: optional(WalletSimulationFeeOptionschema),
   skipTxValidation: optional(z.boolean()),
   skipFeeEnforcement: optional(z.boolean()),
   includeMetadata: optional(z.boolean()),
 });
 
-const ProfileMethodOptionsSchema = SimulateMethodOptionsSchema.extend({
+const ProfileOptionsSchema = SimulateOptionsSchema.extend({
   profileMode: z.enum(['gates', 'execution-steps', 'full']),
   skipProofGeneration: optional(z.boolean()),
 });
@@ -221,13 +234,13 @@ export const WalletSchema: ApiSchemaFor<Wallet> = {
     .function()
     .args(InstanceDataSchema, optional(ContractArtifactSchema))
     .returns(ContractInstanceWithAddressSchema),
-  simulateTx: z.function().args(ExecutionPayloadSchema, SimulateMethodOptionsSchema).returns(TxSimulationResult.schema),
+  simulateTx: z.function().args(ExecutionPayloadSchema, SimulateOptionsSchema).returns(TxSimulationResult.schema),
   simulateUtility: z
     .function()
     .args(z.string(), z.array(z.any()), schemas.AztecAddress, optional(z.array(AuthWitness.schema)))
     .returns(UtilitySimulationResult.schema),
-  profileTx: z.function().args(ExecutionPayloadSchema, ProfileMethodOptionsSchema).returns(TxProfileResult.schema),
-  proveTx: z.function().args(ExecutionPayloadSchema, SendMethodOptionsSchema).returns(TxProvingResult.schema),
+  profileTx: z.function().args(ExecutionPayloadSchema, ProfileOptionsSchema).returns(TxProfileResult.schema),
+  proveTx: z.function().args(ExecutionPayloadSchema, SendOptionsSchema).returns(TxProvingResult.schema),
   sendTx: z.function().args(Tx.schema).returns(TxHash.schema),
   createAuthWit: z.function().args(schemas.AztecAddress, MessageHashOrIntentSchema).returns(AuthWitness.schema),
 };

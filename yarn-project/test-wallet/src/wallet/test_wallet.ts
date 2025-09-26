@@ -10,11 +10,12 @@ import {
   type FeeOptions,
   type FeePaymentMethod,
   type IntentInnerHash,
+  type InteractionFeeOptions,
   type PXE,
   SetPublicAuthwitContractInteraction,
   SignerlessAccount,
   type SimulateMethodOptions,
-  type UserFeeOptions,
+  type WalletFeeOptions,
   getMessageHashFromIntent,
   lookupValidity,
 } from '@aztec/aztec.js';
@@ -74,14 +75,14 @@ export abstract class BaseTestWallet extends BaseWallet {
     this.feePaymentMethod = feePaymentMethod;
   }
 
-  override async getDefaultFeeOptions(address: AztecAddress, userFeeOptions?: UserFeeOptions): Promise<FeeOptions> {
+  override async getDefaultFeeOptions(address: AztecAddress, walletFeeOptions?: WalletFeeOptions): Promise<FeeOptions> {
     const maxFeesPerGas =
-      userFeeOptions?.gasSettings?.maxFeesPerGas ??
+      walletFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
-    const paymentMethod = !userFeeOptions?.includesPaymentMethod
+    const paymentMethod = !walletFeeOptions?.includesPaymentMethod
       ? (this.feePaymentMethod ?? new FeeJuicePaymentMethod(address))
       : undefined;
-    const gasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
+    const gasSettings = GasSettings.default({ ...walletFeeOptions?.gasSettings, maxFeesPerGas });
     this.log.debug(`Using L2 gas settings`, gasSettings);
     return { gasSettings, paymentMethod };
   }
@@ -201,7 +202,7 @@ export abstract class BaseTestWallet extends BaseWallet {
       const feeOptions = opts.fee?.estimateGas
         ? await this.getFeeOptionsForGasEstimation(opts.from, opts.fee)
         : await this.getDefaultFeeOptions(opts.from, opts.fee);
-      const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload(feeOptions.gasSettings);
+      const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
       const isFeePayer = feeOptions.paymentMethod
         ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer())
         : false;

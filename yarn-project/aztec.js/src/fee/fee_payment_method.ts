@@ -18,4 +18,9 @@ export interface FeePaymentMethod {
    * The expected fee payer for this tx.
    */
   getFeePayer(): Promise<AztecAddress>;
+  /**
+   * The gas settings (if any) used to compute the
+   * execution payload of the payment method
+   */
+  getGasSettings(): GasSettings | undefined;
 }

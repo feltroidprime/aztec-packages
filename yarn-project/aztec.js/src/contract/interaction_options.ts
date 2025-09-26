@@ -6,33 +6,30 @@ import type { Capsule, OffchainEffect, SimulationStats } from '@aztec/stdlib/tx'
 
 import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
 
-/**
- * Fee payment options for a transaction.
- */
-export type FeeOptions = {
-  /** The fee payment method to use */
-  paymentMethod?: FeePaymentMethod;
-  /** The gas settings */
-  gasSettings: GasSettings;
-};
-
-// docs:start:user_fee_options
-/** Fee options as set by a user. */
-export type UserFeeOptions = {
-  /** Informs the wallet that the crafted tx already contains the necessary calls to pay for its fee */
-  includesPaymentMethod?: boolean;
-  /** The gas settings */
-  gasSettings?: Partial<FieldsOf<GasSettings>>;
-};
-// docs:end:user_fee_options
-
-/**  Fee options that can be set for simulation *only* */
-export type SimulationUserFeeOptions = UserFeeOptions & {
+export type FeeEstimationOptions = {
   /** Whether to modify the fee settings of the simulation with high gas limit to figure out actual gas settings. */
   estimateGas?: boolean;
   /** Percentage to pad the estimated gas limits by, if empty, defaults to 0.1. Only relevant if estimateGas is set. */
   estimatedGasPadding?: number;
 };
+
+export type FeePaymentMethodOption = {
+  /** Fee payment method to embed in the interaction */
+  paymentMethod?: FeePaymentMethod;
+};
+
+export type GasSettingsOption = {
+  /** The gas settings */
+  gasSettings?: Partial<FieldsOf<GasSettings>>;
+};
+
+// docs:start:user_fee_options
+/** Fee options as set by a user. */
+export type InteractionFeeOptions = GasSettingsOption & FeePaymentMethodOption;
+// docs:end:user_fee_options
+
+/**  Fee options that can be set for simulation *only* */
+export type SimulationInteractionFeeOptions = InteractionFeeOptions & FeeEstimationOptions;
 
 /**
  * Represents the options to configure a request from a contract interaction.
@@ -43,6 +40,8 @@ export type RequestMethodOptions = {
   authWitnesses?: AuthWitness[];
   /** Extra capsules to use during execution */
   capsules?: Capsule[];
+  /** Fee payment method to embed in the interaction request */
+  fee?: FeePaymentMethodOption;
 };
 
 /**
@@ -52,7 +51,7 @@ export type SendMethodOptions = RequestMethodOptions & {
   /** The sender's Aztec address. */
   from: AztecAddress;
   /** The fee options for the transaction. */
-  fee?: UserFeeOptions;
+  fee?: InteractionFeeOptions;
 };
 
 /**
@@ -62,7 +61,7 @@ export type SendMethodOptions = RequestMethodOptions & {
  */
 export type SimulateMethodOptions = Omit<SendMethodOptions, 'fee'> & {
   /** The fee options for the transaction. */
-  fee?: SimulationUserFeeOptions;
+  fee?: SimulationInteractionFeeOptions;
   /** Simulate without checking for the validity of the resulting transaction, e.g. whether it emits any existing nullifiers. */
   skipTxValidation?: boolean;
   /** Whether to ensure the fee payer is not empty and has enough balance to pay for the fee. */

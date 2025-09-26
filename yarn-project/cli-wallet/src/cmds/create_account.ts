@@ -66,7 +66,7 @@ export async function createAccount(
   let tx;
   let txReceipt;
   if (!registerOnly) {
-    const { paymentMethod, gasSettings, feePayer } = await feeOpts.toWalletFeeOptions(wallet, address);
+    const { paymentMethod, feePayer } = await feeOpts.toWalletFeeOptions(aztecNode, wallet, address);
 
     const delegatedDeployment = !account.getAddress().equals(feePayer);
     const from = delegatedDeployment ? feePayer : AztecAddress.ZERO;
@@ -76,6 +76,7 @@ export async function createAccount(
       skipInstancePublication: !publicDeploy,
       skipInitialization,
       from,
+      fee: { paymentMethod },
     };
 
     if (!delegatedDeployment) {
@@ -109,7 +110,7 @@ export async function createAccount(
         fee: deployAccountOpts.fee
           ? {
               ...deployAccountOpts.fee,
-              gasSettings: GasSettings.from({ ...(deployAccountOpts.fee.gasSettings as GasSettings), ...estimatedGas }),
+              gasSettings: estimatedGas,
             }
           : undefined,
       });

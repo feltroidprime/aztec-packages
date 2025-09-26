@@ -256,12 +256,12 @@ export class CLIFeeArgs {
       feePayer: AztecAddress,
       gasSettings: GasSettings,
     ) => Promise<FeePaymentMethod>,
-    private gasSettings: GasSettings,
+    private gasSettings: Partial<FieldsOf<GasSettings>>,
   ) {}
 
   async toWalletFeeOptions(node: AztecNode, wallet: Wallet, from: AztecAddress): Promise<WalletFeeOptions> {
     const maxFeesPerGas = (await node.getCurrentBaseFees()).mul(1 + BASE_FEE_PADDING);
-    const gasSettings = GasSettings.from({ ...this.gasSettings, maxFeesPerGas });
+    const gasSettings = GasSettings.default({ ...this.gasSettings, maxFeesPerGas });
     const paymentMethod = await this.paymentMethod(wallet, from, gasSettings);
     let feePayer = await paymentMethod?.getFeePayer();
     let paymentAsset;
@@ -277,7 +277,7 @@ export class CLIFeeArgs {
     feePayer = feePayerIsNotFrom ? feePayer : from;
     return {
       paymentMethod,
-      gasSettings: this.gasSettings,
+      gasSettings,
       feePayer,
     };
   }

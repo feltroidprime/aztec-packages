@@ -3,7 +3,7 @@ import { createLogger } from '@aztec/foundation/log';
 import type { AuthWitness } from '@aztec/stdlib/auth-witness';
 import type { Capsule, TxProvingResult } from '@aztec/stdlib/tx';
 
-import type { Wallet } from '../wallet/wallet.js';
+import type { SendOptions, Wallet } from '../wallet/wallet.js';
 import type { RequestMethodOptions, SendMethodOptions } from './interaction_options.js';
 import { ProvenTx } from './proven_tx.js';
 import { SentTx } from './sent_tx.js';
@@ -29,6 +29,22 @@ export abstract class BaseContractInteraction {
    */
   public abstract request(options?: RequestMethodOptions): Promise<ExecutionPayload>;
 
+  protected sanitizeSendOptions(options: SendMethodOptions): SendOptions {
+    return {
+      ...options,
+      fee: {
+        includesPaymentMethod: !!options.fee?.paymentMethod,
+        // If a payment method that includes gas settings was used,
+        // try to reuse as much as possible while still allowing
+        // manual override. CAREFUL: this can cause mismatches during proving
+        gasSettings: {
+          ...options?.fee?.paymentMethod?.getGasSettings(),
+          ...options?.fee?.gasSettings,
+        },
+      },
+    };
+  }
+
   /**
    * Creates a transaction execution request, simulates and proves it. Differs from .prove in
    * that its result does not include the wallet nor the composed tx object, but only the proving result.
@@ -38,7 +54,8 @@ export abstract class BaseContractInteraction {
    */
   protected async proveInternal(options: SendMethodOptions): Promise<TxProvingResult> {
     const executionPayload = await this.request(options);
-    return await this.wallet.proveTx(executionPayload, options);
+    const proveOptions = this.sanitizeSendOptions(options);
+    return await this.wallet.proveTx(executionPayload, proveOptions);
   }
 
   // docs:start:prove

@@ -43,8 +43,7 @@ export {
   type SendMethodOptions,
   type ProfileMethodOptions,
   type SimulateMethodOptions,
-  type UserFeeOptions,
-  type FeeOptions,
+  type InteractionFeeOptions,
 } from '../contract/interaction_options.js';
 
 export { TxProfileResult } from '@aztec/stdlib/tx';

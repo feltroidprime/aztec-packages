@@ -1,4 +1,12 @@
-import { AuthWitness, type AztecAddress, Contract, Fr, type SendMethodOptions, type Wallet } from '@aztec/aztec.js';
+import {
+  AuthWitness,
+  type AztecAddress,
+  type AztecNode,
+  Contract,
+  Fr,
+  type SendMethodOptions,
+  type Wallet,
+} from '@aztec/aztec.js';
 import { prepTx } from '@aztec/cli/utils';
 import type { LogFn } from '@aztec/foundation/log';
 import { GasSettings } from '@aztec/stdlib/gas';
@@ -10,6 +18,7 @@ import type { CLIWallet } from '../utils/wallet.js';
 
 export async function send(
   wallet: CLIWallet,
+  node: AztecNode,
   from: AztecAddress,
   functionName: string,
   functionArgsIn: any[],
@@ -29,7 +38,7 @@ export async function send(
 
   const txNonce = Fr.random();
 
-  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, from);
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(node, wallet, from);
   wallet.setFeePaymentMethod(paymentMethod);
   const sendOptions: SendMethodOptions = {
     fee: { gasSettings },

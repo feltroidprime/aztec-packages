@@ -1,11 +1,12 @@
-import { type ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
+import { ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
 import type { FieldsOf } from '@aztec/foundation/types';
 import type { ContractArtifact, FunctionArtifact } from '@aztec/stdlib/abi';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import type { GasSettings } from '@aztec/stdlib/gas';
 import type { PublicKeys } from '@aztec/stdlib/keys';
-import { type TxProfileResult, type TxProvingResult, collectOffchainEffects } from '@aztec/stdlib/tx';
+
+import { inspect } from 'util';
 
 import type { Contract } from '../contract/contract.js';
 import type { ContractBase } from '../contract/contract_base.js';
@@ -15,35 +16,16 @@ import {
   type RequestDeployOptions,
   type SimulateDeployOptions,
 } from '../contract/deploy_method.js';
-import { DeployProvenTx } from '../contract/deploy_proven_tx.js';
-import { DeploySentTx } from '../contract/deploy_sent_tx.js';
-import { getGasLimits } from '../contract/get_gas_limits.js';
-import type {
-  ProfileMethodOptions,
-  SimulateMethodOptions,
-  SimulationReturn,
-  SimulationUserFeeOptions,
-} from '../contract/interaction_options.js';
 import { AccountEntrypointMetaPaymentMethod } from '../fee/account_entrypoint_meta_payment_method.js';
 import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
 import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
 import type { Wallet } from './index.js';
 
-export type EmbeddedFeePaymentMethodOptions = {
-  paymentMethod: FeePaymentMethod;
-};
+export type RequestDeployAccountOptions = Omit<RequestDeployOptions, 'contractAddressSalt'>;
 
-export type RequestDeployAccountOptions = Omit<RequestDeployOptions, 'contractAddressSalt'> & {
-  fee?: EmbeddedFeePaymentMethodOptions & { gasSettings?: Partial<FieldsOf<GasSettings>> };
-};
+export type DeployAccountOptions = Omit<DeployOptions, 'contractAddressSalt' | 'universalDeploy'>;
 
-export type DeployAccountOptions = Omit<DeployOptions, 'contractAddressSalt' | 'fee' | 'universalDeploy'> & {
-  fee?: EmbeddedFeePaymentMethodOptions & { gasSettings?: Partial<FieldsOf<GasSettings>> };
-};
-
-export type SimulateDeployAccountOptions = Omit<SimulateDeployOptions, 'contractAddressSalt' | 'fee'> & {
-  fee?: SimulationUserFeeOptions & Partial<EmbeddedFeePaymentMethodOptions>;
-};
+export type SimulateDeployAccountOptions = Omit<SimulateDeployOptions, 'contractAddressSalt'>;
 
 export class DeployAccountMethod<TContract extends ContractBase = Contract> extends DeployMethod<TContract> {
   constructor(
@@ -100,132 +82,33 @@ export class DeployAccountMethod<TContract extends ContractBase = Contract> exte
       skipInstancePublication: opts?.skipInstancePublication ?? true,
       skipInitialization: opts?.skipInitialization ?? false,
     };
-    let executionPayload = await super.request(optionsWithDefaults);
+    // Override the fee to undefined, since we'll replace it
+    const deploymentExecutionPayload = await super.request({ ...optionsWithDefaults, fee: undefined });
+    const executionPayloads = [deploymentExecutionPayload];
     // If this is a self-deployment, manage the fee accordingly
-    if (opts?.deployer === AztecAddress.ZERO) {
-      if (!opts?.fee) {
-        throw new Error('In order to perform a self deployment, the fee object must be populated');
-      }
-      const feePaymentMethod = this.getSelfFeePaymentMethod(opts.fee.paymentMethod);
-      executionPayload = mergeExecutionPayloads([executionPayload, await feePaymentMethod.getExecutionPayload()]);
-    } else if (opts?.fee) {
-      throw new Error('Fee payment method cannot be set in delegated deployments');
+    if (opts?.deployer?.equals(AztecAddress.ZERO)) {
+      const feePaymentMethod = this.getSelfFeePaymentMethod(opts?.fee?.paymentMethod);
+      const feeExecutionPayload = await feePaymentMethod.getExecutionPayload();
+      // Notice they are reversed: this is because we need to construct the contract
+      // BEFORE it can pay for its own fee
+      executionPayloads.push(feeExecutionPayload);
+    } else {
+      const feeExecutionPayload = opts?.fee?.paymentMethod
+        ? await opts.fee.paymentMethod.getExecutionPayload()
+        : ExecutionPayload.empty();
+      executionPayloads.unshift(feeExecutionPayload);
     }
-    return executionPayload;
+    return mergeExecutionPayloads(executionPayloads);
   }
 
-  protected convertDeployAccountOptionsToDeployOptions(options: DeployAccountOptions): DeployOptions {
+  override convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployOptions {
     return {
       ...options,
-      universalDeploy: true,
-      fee: {
-        gasSettings: options.fee?.gasSettings,
-        includesPaymentMethod: !!options.fee?.paymentMethod,
-      },
-    };
-  }
-
-  /**
-   * Simulate a deployment and profile the gate count for each function in the transaction.
-   * @param options - Same options as `send`, plus extra profiling options.
-   *
-   * @returns An object containing the function return value and profile result.
-   */
-  public override async profile(options: DeployAccountOptions & ProfileMethodOptions): Promise<TxProfileResult> {
-    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
-    const profileOptions = {
-      ...options,
-      ...this.convertDeployAccountOptionsToDeployOptions(options),
-    };
-    return await this.wallet.profileTx(executionPayload, profileOptions);
-  }
-
-  /**
-   * Send a contract deployment transaction (initialize and/or publish) using the provided options.
-   * This function extends the 'send' method from the ContractFunctionInteraction class,
-   * allowing us to send a transaction specifically for contract deployment.
-   *
-   * @param options - An object containing various deployment options such as contractAddressSalt and from.
-   * @returns A SentTx object that returns the receipt and the deployed contract instance.
-   */
-  public override send(options: DeployAccountOptions): DeploySentTx<TContract> {
-    const sendTx = async () => {
-      return super.send(options).getTxHash();
-    };
-    this.log.debug(`Sent deployment tx of ${this.artifact.name} contract`);
-    return new DeploySentTx(this.wallet, sendTx, this.postDeployCtor, () => this.getInstance(options));
-  }
-
-  override async proveInternal(options: DeployAccountOptions): Promise<TxProvingResult> {
-    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
-    return await this.wallet.proveTx(executionPayload, this.convertDeployAccountOptionsToDeployOptions(options));
-  }
-
-  /**
-   * Prove the request.
-   * @param options - initialization and publication options.
-   * @returns The proven tx.
-   */
-  public override async prove(options: DeployAccountOptions): Promise<DeployProvenTx<TContract>> {
-    const txProvingResult = await this.proveInternal(options);
-    return await DeployProvenTx.fromProvingResult(
-      this.wallet,
-      txProvingResult,
-      this.postDeployCtor,
-      () => this.getInstance(options),
-      txProvingResult.stats,
-    );
-  }
-
-  protected convertSimulateDeployAccountOptionsToRequestOptions(options: SimulateDeployAccountOptions) {
-    return {
-      ...options,
+      // Deployer is handled in the request method and forcibly set to undefined,
+      // since our account contracts are created with universalDeployment: true
+      // We need to forward it though, because depending on the deployer we have to assemble
+      // The fee payment method one way or another
       deployer: options.from,
-      fee: options.fee?.paymentMethod
-        ? {
-            paymentMethod: options.fee?.paymentMethod,
-            gasSettings: options.fee.gasSettings,
-          }
-        : undefined,
-    };
-  }
-
-  protected convertSimulateDeployAccountOptionsToSimulateOptions(
-    options: SimulateDeployAccountOptions,
-  ): SimulateMethodOptions {
-    return {
-      ...options,
-      fee: {
-        gasSettings: options.fee?.gasSettings,
-        includesPaymentMethod: !!options.fee?.paymentMethod,
-        estimateGas: options.fee?.estimateGas,
-        estimatedGasPadding: options.fee?.estimatedGasPadding,
-      },
-    };
-  }
-
-  /**
-   * Simulate the deployment
-   *
-   * @param options - An optional object containing additional configuration for the simulation.
-   * @returns A simulation result object containing metadata of the execution, including gas
-   * estimations (if requested via options), execution statistics and emitted offchain effects
-   */
-  public override async simulate(options: SimulateDeployAccountOptions): Promise<SimulationReturn<true>> {
-    const requestOptions = this.convertSimulateDeployAccountOptionsToRequestOptions(options);
-    const executionPayload = await this.request(requestOptions);
-    const simulationOptions = this.convertSimulateDeployAccountOptionsToSimulateOptions(options);
-    const simulatedTx = await this.wallet.simulateTx(executionPayload, simulationOptions);
-
-    const { gasLimits, teardownGasLimits } = getGasLimits(simulatedTx, options.fee?.estimatedGasPadding);
-    this.log.verbose(
-      `Estimated gas limits for tx: DA=${gasLimits.daGas} L2=${gasLimits.l2Gas} teardownDA=${teardownGasLimits.daGas} teardownL2=${teardownGasLimits.l2Gas}`,
-    );
-    return {
-      stats: simulatedTx.stats!,
-      offchainEffects: collectOffchainEffects(simulatedTx.privateExecutionResult),
-      result: undefined,
-      estimatedGas: { gasLimits, teardownGasLimits },
     };
   }
 }

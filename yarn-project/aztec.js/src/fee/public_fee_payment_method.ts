@@ -131,4 +131,8 @@ export class PublicFeePaymentMethod implements FeePaymentMethod {
       [],
     );
   }
+
+  getGasSettings(): GasSettings | undefined {
+    return this.gasSettings;
+  }
 }

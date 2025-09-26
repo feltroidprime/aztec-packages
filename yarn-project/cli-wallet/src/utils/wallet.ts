@@ -14,7 +14,7 @@ import {
   SignerlessAccount,
   type SimulateMethodOptions,
   UniqueNote,
-  type UserFeeOptions,
+  type WalletFeeOptions,
   getContractInstanceFromInstantiationParams,
   getGasLimits,
 } from '@aztec/aztec.js';
@@ -58,14 +58,14 @@ export class CLIWallet extends BaseWallet {
     this.feePaymentMethod = feePaymentMethod;
   }
 
-  override async getDefaultFeeOptions(address: AztecAddress, userFeeOptions?: UserFeeOptions): Promise<FeeOptions> {
+  override async getDefaultFeeOptions(address: AztecAddress, walletFeeOptions?: WalletFeeOptions): Promise<FeeOptions> {
     const maxFeesPerGas =
-      userFeeOptions?.gasSettings?.maxFeesPerGas ??
+      walletFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + BASE_FEE_PADDING);
-    const paymentMethod = !userFeeOptions?.includesPaymentMethod
+    const paymentMethod = !walletFeeOptions?.includesPaymentMethod
       ? (this.feePaymentMethod ?? new FeeJuicePaymentMethod(address))
       : undefined;
-    const gasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
+    const gasSettings = GasSettings.default({ ...walletFeeOptions?.gasSettings, maxFeesPerGas });
     this.log.debug(`Using L2 gas settings`, gasSettings);
     return { gasSettings, paymentMethod };
   }
@@ -93,7 +93,7 @@ export class CLIWallet extends BaseWallet {
   ): Promise<TxExecutionRequest> {
     const isFeePayer = feeOptions.paymentMethod ? from.equals(await feeOptions.paymentMethod.getFeePayer()) : false;
     const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
-    const endSetup = !!feeExecutionPayload && feeExecutionPayload.calls.length === 0;
+    const endSetup = feeExecutionPayload?.calls.length === 0;
     const executionOptions = { txNonce: Fr.random(), cancellable: true, isFeePayer, endSetup };
     const fromAccount = await this.getAccountFromAddress(from);
     const combinedExecutionPayload = mergeExecutionPayloads([
@@ -106,7 +106,7 @@ export class CLIWallet extends BaseWallet {
   private async createCancellationTxExecutionRequest(from: AztecAddress, txNonce: Fr, increasedFee: FeeOptions) {
     const isFeePayer = increasedFee.paymentMethod ? from.equals(await increasedFee.paymentMethod.getFeePayer()) : false;
     const feeExecutionPayload = await increasedFee.paymentMethod?.getExecutionPayload();
-    const endSetup = !!feeExecutionPayload && feeExecutionPayload.calls.length === 0;
+    const endSetup = feeExecutionPayload?.calls.length === 0;
     const executionOptions = { txNonce, cancellable: true, isFeePayer, endSetup };
     const fromAccount = await this.getAccountFromAddress(from);
     return await fromAccount.createTxExecutionRequest(
@@ -239,12 +239,12 @@ export class CLIWallet extends BaseWallet {
     const feeOptions = opts.fee?.estimateGas
       ? await this.getFeeOptionsForGasEstimation(opts.from, opts.fee)
       : await this.getDefaultFeeOptions(opts.from, opts.fee);
+    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
     const isFeePayer = feeOptions.paymentMethod
       ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer())
       : false;
-    const endSetup = feeOptions.paymentMethod ? opts.from.equals(await feeOptions.paymentMethod.getFeePayer()) : false;
+    const endSetup = feeExecutionPayload?.calls.length === 0;
     const executionOptions = { txNonce: Fr.random(), cancellable: true, isFeePayer, endSetup };
-    const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
     const combinedExecutionPayload = mergeExecutionPayloads([
       feeExecutionPayload ?? ExecutionPayload.empty(),
       executionPayload,

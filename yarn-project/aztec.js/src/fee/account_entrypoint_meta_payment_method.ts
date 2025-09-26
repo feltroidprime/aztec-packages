@@ -81,4 +81,8 @@ export class AccountEntrypointMetaPaymentMethod implements FeePaymentMethod {
   getFeePayer(): Promise<AztecAddress> {
     return this.paymentMethod.getFeePayer();
   }
+
+  getGasSettings(): GasSettings | undefined {
+    return this.paymentMethod.getGasSettings();
+  }
 }

@@ -1,4 +1,4 @@
-import type { ExecutionPayload } from '@aztec/entrypoints/payload';
+import { ExecutionPayload } from '@aztec/entrypoints/payload';
 import { mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { Fr } from '@aztec/foundation/fields';
 import { type ContractArtifact, type FunctionAbi, type FunctionArtifact, getInitializer } from '@aztec/stdlib/abi';
@@ -15,7 +15,7 @@ import { type Capsule, type TxProfileResult, TxProvingResult, collectOffchainEff
 
 import { publishContractClass } from '../deployment/publish_class.js';
 import { publishInstance } from '../deployment/publish_instance.js';
-import type { Wallet } from '../wallet/wallet.js';
+import type { SendOptions, SimulateOptions, Wallet } from '../wallet/wallet.js';
 import { BaseContractInteraction } from './base_contract_interaction.js';
 import type { Contract } from './contract.js';
 import type { ContractBase } from './contract_base.js';
@@ -27,8 +27,8 @@ import type {
   ProfileMethodOptions,
   RequestMethodOptions,
   SendMethodOptions,
+  SimulationInteractionFeeOptions,
   SimulationReturn,
-  SimulationUserFeeOptions,
 } from './interaction_options.js';
 
 // docs:start:deploy_options
@@ -72,7 +72,7 @@ export type DeployOptions = Omit<RequestDeployOptions, 'deployer'> & {
  */
 export type SimulateDeployOptions = Omit<DeployOptions, 'fee'> & {
   /** The fee options for the transaction. */
-  fee?: SimulationUserFeeOptions;
+  fee?: SimulationInteractionFeeOptions;
   /** Simulate without checking for the validity of the resulting transaction,
    * e.g. whether it emits any existing nullifiers. */
   skipTxValidation?: boolean;
@@ -137,13 +137,27 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     await this.wallet.registerContract(await this.getInstance(options), this.artifact);
 
     const initialization = await this.getInitializationExecutionPayload(options);
-    const exec = [publication, initialization];
+    const feeExecutionPayload = options?.fee?.paymentMethod
+      ? await options.fee.paymentMethod.getExecutionPayload()
+      : ExecutionPayload.empty();
+    const exec = [feeExecutionPayload, publication, initialization];
     const fnCalls = exec.map(exec => exec.calls).flat();
     if (!fnCalls.length) {
       throw new Error(`No transactions are needed to publish or initialize contract ${this.artifact.name}`);
     }
 
     return mergeExecutionPayloads(exec);
+  }
+
+  protected convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployOptions {
+    return {
+      ...options,
+      deployer: !options?.universalDeploy ? options.from : undefined,
+    };
+  }
+
+  protected sanitizeDeployOptions(options: DeployOptions): SendOptions {
+    return this.sanitizeSendOptions(options);
   }
 
   /**
@@ -154,7 +168,11 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    */
   public async profile(options: DeployOptions & ProfileMethodOptions): Promise<TxProfileResult> {
     const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
-    return await this.wallet.profileTx(executionPayload, options);
+    return await this.wallet.profileTx(executionPayload, {
+      ...this.sanitizeDeployOptions(options),
+      profileMode: options.profileMode,
+      skipProofGeneration: options.skipProofGeneration,
+    });
   }
 
   /**
@@ -237,6 +255,11 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     return mergeExecutionPayloads(executionsPayloads);
   }
 
+  override async proveInternal(options: DeployOptions): Promise<TxProvingResult> {
+    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
+    return await this.wallet.proveTx(executionPayload, this.sanitizeDeployOptions(options));
+  }
+
   /**
    * Send a contract deployment transaction (initialize and/or publish) using the provided options.
    * This function extends the 'send' method from the ContractFunctionInteraction class,
@@ -272,18 +295,6 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     return this.instance;
   }
 
-  protected convertDeployOptionsToRequestOptions(options: DeployOptions): RequestDeployOptions {
-    return {
-      ...options,
-      deployer: !options?.universalDeploy ? options.from : undefined,
-    };
-  }
-
-  override async proveInternal(options: DeployOptions): Promise<TxProvingResult> {
-    const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
-    return await this.wallet.proveTx(executionPayload, options);
-  }
-
   /**
    * Prove the request.
    * @param options - initialization and publication options.
@@ -300,6 +311,24 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
     );
   }
 
+  protected sanitizeSimulateOptions(options: SimulateDeployOptions): SimulateOptions {
+    return {
+      ...options,
+      fee: {
+        includesPaymentMethod: !!options.fee?.paymentMethod,
+        // If a payment method that includes gas settings was used,
+        // try to reuse as much as possible while still allowing
+        // manual override. CAREFUL: this can cause mismatches during proving
+        gasSettings: {
+          ...options?.fee?.paymentMethod?.getGasSettings(),
+          ...options?.fee?.gasSettings,
+        },
+        estimateGas: options.fee?.estimateGas,
+        estimatedGasPadding: options.fee?.estimatedGasPadding,
+      },
+    };
+  }
+
   /**
    * Simulate the deployment
    *
@@ -309,7 +338,7 @@ export class DeployMethod<TContract extends ContractBase = Contract> extends Bas
    */
   public async simulate(options: SimulateDeployOptions): Promise<SimulationReturn<true>> {
     const executionPayload = await this.request(this.convertDeployOptionsToRequestOptions(options));
-    const simulatedTx = await this.wallet.simulateTx(executionPayload, options);
+    const simulatedTx = await this.wallet.simulateTx(executionPayload, this.sanitizeSimulateOptions(options));
 
     const { gasLimits, teardownGasLimits } = getGasLimits(simulatedTx, options.fee?.estimatedGasPadding);
     this.log.verbose(

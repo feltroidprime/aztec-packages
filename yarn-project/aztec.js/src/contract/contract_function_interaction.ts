@@ -1,10 +1,10 @@
-import { ExecutionPayload } from '@aztec/entrypoints/payload';
+import { ExecutionPayload, mergeExecutionPayloads } from '@aztec/entrypoints/payload';
 import { type FunctionAbi, FunctionSelector, FunctionType, decodeFromAbi, encodeArguments } from '@aztec/stdlib/abi';
 import type { AuthWitness } from '@aztec/stdlib/auth-witness';
 import { AztecAddress } from '@aztec/stdlib/aztec-address';
 import { type Capsule, type HashedValues, type TxProfileResult, collectOffchainEffects } from '@aztec/stdlib/tx';
 
-import type { Wallet } from '../wallet/wallet.js';
+import type { SimulateOptions, Wallet } from '../wallet/wallet.js';
 import { BaseContractInteraction } from './base_contract_interaction.js';
 import { getGasLimits } from './get_gas_limits.js';
 import type {
@@ -63,12 +63,34 @@ export class ContractFunctionInteraction extends BaseContractInteraction {
     // docs:end:request
     const calls = [await this.getFunctionCall()];
     const { authWitnesses, capsules } = options;
-    return new ExecutionPayload(
+    const feeExecutionPayload = options.fee?.paymentMethod
+      ? await options.fee.paymentMethod.getExecutionPayload()
+      : ExecutionPayload.empty();
+    const functionExecutionPayload = new ExecutionPayload(
       calls,
       this.authWitnesses.concat(authWitnesses ?? []),
       this.capsules.concat(capsules ?? []),
       this.extraHashedArgs,
     );
+    return mergeExecutionPayloads([feeExecutionPayload, functionExecutionPayload]);
+  }
+
+  protected sanitizeSimulateOptions(options: SimulateMethodOptions): SimulateOptions {
+    return {
+      ...options,
+      fee: {
+        includesPaymentMethod: !!options.fee?.paymentMethod,
+        // If a payment method that includes gas settings was used,
+        // try to reuse as much as possible while still allowing
+        // manual override. CAREFUL: this can cause mismatches during proving
+        gasSettings: {
+          ...options?.fee?.paymentMethod?.getGasSettings(),
+          ...options?.fee?.gasSettings,
+        },
+        estimateGas: options.fee?.estimateGas,
+        estimatedGasPadding: options.fee?.estimatedGasPadding,
+      },
+    };
   }
 
   // docs:start:simulate
@@ -110,7 +132,7 @@ export class ContractFunctionInteraction extends BaseContractInteraction {
     }
 
     const executionPayload = await this.request(options);
-    const simulatedTx = await this.wallet.simulateTx(executionPayload, options);
+    const simulatedTx = await this.wallet.simulateTx(executionPayload, this.sanitizeSimulateOptions(options));
 
     let rawReturnValues;
     if (this.functionDao.functionType == FunctionType.PRIVATE) {

@@ -1,4 +1,4 @@
-import { AuthWitness, type AztecAddress, Contract, type Wallet } from '@aztec/aztec.js';
+import { AuthWitness, type AztecAddress, type AztecNode, Contract, type Wallet } from '@aztec/aztec.js';
 import { prepTx } from '@aztec/cli/utils';
 import type { LogFn } from '@aztec/foundation/log';
 import { serializePrivateExecutionSteps } from '@aztec/stdlib/kernel';
@@ -12,6 +12,7 @@ import type { CLIWallet } from '../utils/wallet.js';
 
 export async function profile(
   wallet: CLIWallet,
+  node: AztecNode,
   from: AztecAddress,
   functionName: string,
   functionArgsIn: any[],
@@ -27,7 +28,7 @@ export async function profile(
   const contract = await Contract.at(contractAddress, contractArtifact, wallet);
   const call = contract.methods[functionName](...functionArgs);
 
-  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(wallet, from);
+  const { paymentMethod, gasSettings } = await feeOpts.toWalletFeeOptions(node, wallet, from);
   wallet.setFeePaymentMethod(paymentMethod);
   const result = await call.profile({
     fee: { gasSettings },

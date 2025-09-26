@@ -40,15 +40,19 @@ import { inspect } from 'util';
 
 import type { Account } from '../account/account.js';
 import type {
-  FeeOptions,
   ProfileMethodOptions,
   SendMethodOptions,
   SimulateMethodOptions,
-  UserFeeOptions,
 } from '../contract/interaction_options.js';
 import { FeeJuicePaymentMethod } from '../fee/fee_juice_payment_method.js';
+import type { FeePaymentMethod } from '../fee/fee_payment_method.js';
 import type { CallIntent, IntentInnerHash } from '../utils/authwit.js';
-import type { Aliased, ChainInfo, ContractInstanceAndArtifact, Wallet } from './wallet.js';
+import type { Aliased, ChainInfo, ContractInstanceAndArtifact, Wallet, WalletFeeOptions } from './wallet.js';
+
+export type FeeOptions = {
+  paymentMethod?: FeePaymentMethod;
+  gasSettings: GasSettings;
+};
 
 /**
  * A base class for Wallet implementations
@@ -85,7 +89,7 @@ export abstract class BaseWallet implements Wallet {
   ): Promise<TxExecutionRequest> {
     const isFeePayer = feeOptions.paymentMethod ? from.equals(await feeOptions.paymentMethod.getFeePayer()) : false;
     const feeExecutionPayload = await feeOptions.paymentMethod?.getExecutionPayload();
-    const endSetup = !!feeExecutionPayload && feeExecutionPayload.calls.length === 0;
+    const endSetup = feeExecutionPayload?.calls.length === 0;
     const executionOptions = { txNonce: Fr.random(), cancellable: false, isFeePayer, endSetup };
     const fromAccount = await this.getAccountFromAddress(from);
     const combinedExecutionPayload = mergeExecutionPayloads([
@@ -107,15 +111,18 @@ export abstract class BaseWallet implements Wallet {
    * Returns default values for the transaction fee options
    * if they were omitted by the user.
    * @param address - The account building the transaction, usually the one paying the fee
-   * @param userFeeOptions - User-provided fee options, which might be incomplete
+   * @param walletFeeOptions - User-provided fee options, which might be incomplete
    * @returns - Populated fee options that can be used to create a transaction execution request
    */
-  protected async getDefaultFeeOptions(address: AztecAddress, userFeeOptions?: UserFeeOptions): Promise<FeeOptions> {
+  protected async getDefaultFeeOptions(
+    address: AztecAddress,
+    walletFeeOptions?: WalletFeeOptions,
+  ): Promise<FeeOptions> {
     const maxFeesPerGas =
-      userFeeOptions?.gasSettings?.maxFeesPerGas ??
+      walletFeeOptions?.gasSettings?.maxFeesPerGas ??
       (await this.aztecNode.getCurrentBaseFees()).mul(1 + this.baseFeePadding);
-    const paymentMethod = !userFeeOptions?.includesPaymentMethod ? new FeeJuicePaymentMethod(address) : undefined;
-    const gasSettings: GasSettings = GasSettings.default({ ...userFeeOptions?.gasSettings, maxFeesPerGas });
+    const paymentMethod = !walletFeeOptions?.includesPaymentMethod ? new FeeJuicePaymentMethod(address) : undefined;
+    const gasSettings: GasSettings = GasSettings.default({ ...walletFeeOptions?.gasSettings, maxFeesPerGas });
     this.log.debug(`Using L2 gas settings`, gasSettings);
     return { gasSettings, paymentMethod };
   }
@@ -125,10 +132,10 @@ export abstract class BaseWallet implements Wallet {
    * with the goal of estimating its gas cost. It will otherwise try to respect
    * the user-specified fee options, filling the gaps with default values as needed.
    * @param address - The address of the account requesting the fee options
-   * @param userFeeOptions - User-provided fee options to use as a basis for the fully populated `FeeOptions` type.
+   * @param walletFeeOptions - User-provided fee options to use as a basis for the fully populated `FeeOptions` type.
    */
-  protected async getFeeOptionsForGasEstimation(address: AztecAddress, userFeeOptions?: UserFeeOptions) {
-    const defaultFeeOptions = await this.getDefaultFeeOptions(address, userFeeOptions);
+  protected async getFeeOptionsForGasEstimation(address: AztecAddress, walletFeeOptions?: WalletFeeOptions) {
+    const defaultFeeOptions = await this.getDefaultFeeOptions(address, walletFeeOptions);
     const paymentMethod = defaultFeeOptions.paymentMethod;
     const maxFeesPerGas = defaultFeeOptions.gasSettings.maxFeesPerGas;
     const maxPriorityFeesPerGas = defaultFeeOptions.gasSettings.maxPriorityFeesPerGas;

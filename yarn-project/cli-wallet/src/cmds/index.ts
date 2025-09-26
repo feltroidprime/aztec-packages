@@ -11,7 +11,7 @@ import {
   parsePublicKey,
 } from '@aztec/cli/utils';
 import type { LogFn, Logger } from '@aztec/foundation/log';
-import { GasFees } from '@aztec/stdlib/gas';
+import { GasFees, GasSettings } from '@aztec/stdlib/gas';
 
 import { type Command, Option } from 'commander';
 import inquirer from 'inquirer';
@@ -256,13 +256,14 @@ export function injectCommands(
       verbose,
     } = options;
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
     const artifactPath = await artifactPathPromise;
 
     debugLogger.info(`Using wallet with address ${parsedFromAddress.toString()}`);
 
     const address = await deploy(
       wallet,
+      node,
       universal ? undefined : parsedFromAddress,
       artifactPath,
       json,
@@ -322,7 +323,7 @@ export function injectCommands(
       verbose,
     } = options;
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
     const artifactPath = await artifactPathFromPromiseOrAlias(artifactPathPromise, contractAddress, db);
 
     debugLogger.info(`Using wallet with address ${parsedFromAddress.toString()}`);
@@ -330,6 +331,7 @@ export function injectCommands(
     const authWitnesses = cleanupAuthWitnesses(authWitnessArray);
     const sentTx = await send(
       wallet,
+      node,
       parsedFromAddress,
       functionName,
       args,
@@ -374,12 +376,13 @@ export function injectCommands(
       authWitness,
     } = options;
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
 
     const artifactPath = await artifactPathFromPromiseOrAlias(artifactPathPromise, contractAddress, db);
     const authWitnesses = cleanupAuthWitnesses(authWitness);
     await simulate(
       wallet,
+      node,
       parsedFromAddress,
       functionName,
       args,
@@ -415,12 +418,13 @@ export function injectCommands(
       authWitness,
     } = options;
 
-    const wallet = walletAndNodeWrapper.wallet;
+    const { wallet, node } = walletAndNodeWrapper;
 
     const artifactPath = await artifactPathFromPromiseOrAlias(artifactPathPromise, contractAddress, db);
     const authWitnesses = cleanupAuthWitnesses(authWitness);
     await profile(
       wallet,
+      node,
       parsedFromAddress,
       functionName,
       args,
@@ -616,14 +620,14 @@ export function injectCommands(
       const { cancelTx } = await import('./cancel_tx.js');
       const { from: parsedFromAddress, payment, increasedFees, maxFeesPerGas } = options;
 
-      const wallet = walletAndNodeWrapper.wallet;
+      const { wallet, node } = walletAndNodeWrapper;
 
       const txData = await db?.retrieveTxData(txHash);
       if (!txData) {
         throw new Error('Transaction data not found in the database, cannot reuse nonce');
       }
-
-      const paymentMethod = await parsePaymentMethod(payment, false, log, db)(wallet, parsedFromAddress);
+      const gasSettings = GasSettings.default({ maxFeesPerGas });
+      const paymentMethod = await parsePaymentMethod(payment, false, log, db)(wallet, parsedFromAddress, gasSettings);
 
       await cancelTx(wallet, parsedFromAddress, txData, paymentMethod, increasedFees, maxFeesPerGas, log);
     });
