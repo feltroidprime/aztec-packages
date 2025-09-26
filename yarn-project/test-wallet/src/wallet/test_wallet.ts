@@ -216,13 +216,16 @@ export abstract class BaseTestWallet extends BaseWallet {
   }
 
   /**
+   * Adds keys to PXE for an escrow contract.
+   * @param secretKey - Secret key used to derive public keys of the escrow contract.
+   * @param partialAddress - Partial address of the escrow contract.
    * @deprecated This will be replaced soon with updated registerContract method that will accept secretKey and
    * partialAddress on the input.
    *
    * TODO(#17324): Allow passing on the input secretKey and partialAddress to registerContract and drop this method.
    * For context this is typically used when registering escrow contracts.
    */
-  registerAccount(secretKey: Fr, partialAddress: PartialAddress): Promise<CompleteAddress> {
+  registerKeysForEscrowContract(secretKey: Fr, partialAddress: PartialAddress): Promise<CompleteAddress> {
     return this.pxe.registerAccount(secretKey, partialAddress);
   }
 
@@ -231,9 +234,11 @@ export abstract class BaseTestWallet extends BaseWallet {
     return this.pxe.getNotes(filter);
   }
 
-  // RECENTLY ADDED TO GET RID OF PXE IN END-TO-END TESTS
-  // Note: This is only used by account manager to because there we call registerAccount. This can be dropped once we
-  // allow Wallet.registerContract accepts secretKey and partialAddress on the input.
+  /**
+   * Returns the PXE.
+   * @deprecated This is only used by account manager to because there we call registerAccount. This can be dropped
+   * once we allow Wallet.registerContract accepts secretKey and partialAddress on the input.
+   */
   getPxe(): PXE {
     return this.pxe;
   }
