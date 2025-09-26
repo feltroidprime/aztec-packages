@@ -13,7 +13,7 @@ describe('e2e_blacklist_token_contract mint', () => {
     await t.applyMintSnapshot();
     await t.setup();
     // Have to destructure again to ensure we have latest refs.
-    ({ asset, tokenSim, adminAddress, otherAddress, blacklistedAddress, wallet } = t);
+    ({ asset, tokenSim, adminAddress, otherAddress, blacklistedAddress } = t);
   }, 600_000);
 
   afterAll(async () => {
