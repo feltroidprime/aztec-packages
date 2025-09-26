@@ -12,17 +12,19 @@ pub contract Crowdfunding {
         event::event_emission::emit_event_in_public,
         macros::{
             events::event,
-            functions::{initializer, internal, private, public},
+            functions::{initializer, internal, private, public, utility},
             storage::storage,
         },
         messages::message_delivery::MessageDelivery,
         protocol_types::address::AztecAddress,
-        state_vars::{PrivateSet, PublicImmutable},
+        state_vars::{Map, PrivateSet, PublicImmutable, storage::HasStorageSlot},
         utils::comparison::Comparator,
     };
+    use aztec::note::{note_getter::view_note, retrieved_note::RetrievedNote};
     use router::utils::privately_check_timestamp;
     use token::Token;
     use uint_note::uint_note::UintNote;
+
     // docs:end:all-deps
 
     // docs:start:withdrawal-processed-event
@@ -37,7 +39,7 @@ pub contract Crowdfunding {
     struct Storage<Context> {
         config: PublicImmutable<Config, Context>,
         // Notes emitted to donors when they donate (can be used as proof to obtain rewards, eg in Claim contracts)
-        donation_receipts: PrivateSet<UintNote, Context>,
+        donation_receipts: Map<AztecAddress, PrivateSet<UintNote, Context>, Context>,
     }
     // docs:end:storage
 
@@ -78,10 +80,12 @@ pub contract Crowdfunding {
         // contract by proving that the hash of this note exists in the note hash tree.
         let note = UintNote::new(amount, donor);
 
-        storage.donation_receipts.insert(note).emit(
+        // We don't constrain encryption because the donor is sending the note to himself. Hence by performing
+        // encryption incorrectly would harm himself only.
+        storage.donation_receipts.at(donor).insert(note).emit(
             &mut context,
             donor,
-            MessageDelivery.CONSTRAINED_ONCHAIN,
+            MessageDelivery.UNCONSTRAINED_ONCHAIN,
         );
     }
     // docs:end:donate
@@ -110,4 +114,11 @@ pub contract Crowdfunding {
         emit_event_in_public(WithdrawalProcessed { amount, who: to }, &mut context);
     }
     // docs:end:operator-withdrawals
+
+    #[utility]
+    unconstrained fn get_donation_note(donor: AztecAddress) -> RetrievedNote<UintNote> {
+        let storage_slot = storage.donation_receipts.at(donor).get_storage_slot();
+
+        view_note(storage_slot)
+    }
 }
