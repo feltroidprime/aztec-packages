@@ -78,7 +78,7 @@ describe('e2e_avm_simulator', () => {
         it('PXE processes intrinsic assertions and recovers message', async () => {
           await expect(
             avmContract.methods.external_call_to_divide_by_zero().simulate({ from: defaultAccountAddress }),
-          ).rejects.toThrow('Assertion failed: attempt to divide by zero');
+          ).rejects.toThrow('Division by zero');
         });
       });
     });
