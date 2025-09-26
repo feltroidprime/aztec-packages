@@ -286,7 +286,7 @@ pub contract AvmTest {
         // since it will all be consumed on exceptional halt.
         let l2_gas_left = context.l2_gas_left();
         let da_gas_left = context.da_gas_left();
-        let selector = FunctionSelector::from_signature("divide_by_zero()");
+        let selector = FunctionSelector::from_signature("divide_by_zero(u8)");
 
         // Call without capturing a return value since call no longer returns success
         call(
